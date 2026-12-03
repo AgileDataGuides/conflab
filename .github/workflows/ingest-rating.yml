@@ -1,0 +1,75 @@
+name: Save a rating
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+# No concurrency group on purpose. A group keeps only one waiting run and
+# cancels the others, which would lose ratings. The save step retries instead.
+
+jobs:
+  ingest:
+    if: contains(github.event.issue.labels.*.name, 'rating') || startsWith(github.event.issue.title, 'Rating:')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The issue text is untrusted. It reaches the script as environment
+      # variables only, never as part of a shell command.
+      #
+      # Result codes: 0 = saved, 2 = rejected (bad rating), anything else = our fault.
+      # If another commit lands first, the push fails. The loop then starts again
+      # from the newest main, so no rating is lost and none is overwritten.
+      - name: Check, save and commit the rating
+        id: save
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_USER: ${{ github.event.issue.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_CREATED: ${{ github.event.issue.created_at }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          RESULT_FILE: ${{ runner.temp }}/result.txt
+        run: |
+          set +e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          code=1
+          for attempt in 1 2 3 4 5; do
+            if ! { git fetch --quiet origin "$BRANCH" && git reset --quiet --hard "origin/$BRANCH"; }; then
+              code=3; sleep $((attempt * 3)); continue
+            fi
+            node scripts/ingest-rating.mjs
+            code=$?
+            if [ "$code" -ne 0 ]; then break; fi
+            git add data/ratings data/ratings.json
+            if git diff --cached --quiet; then break; fi
+            if ! git commit --quiet -m "Add rating from issue #${ISSUE_NUMBER}"; then code=4; break; fi
+            if git push --quiet origin "HEAD:$BRANCH"; then break; fi
+            code=3
+            sleep $((attempt * 3))
+          done
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit 1; fi
+
+      - name: Reply on the issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          CODE: ${{ steps.save.outputs.code }}
+          RESULT_FILE: ${{ runner.temp }}/result.txt
+        run: |
+          if [ "$CODE" = "0" ]; then
+            gh issue close "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --reason completed --comment "$(cat "$RESULT_FILE") Thank you."
+          elif [ "$CODE" = "2" ]; then
+            gh issue close "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --reason "not planned" --comment "This rating was not saved. $(cat "$RESULT_FILE")"
+          else
+            gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "This rating is not saved yet. The problem is on our side, not yours. A maintainer will look at it and you do not need to send it again."
+          fi
