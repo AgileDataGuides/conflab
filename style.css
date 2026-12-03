@@ -100,11 +100,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
 .split p { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 15px; }
 @media (max-width: 560px) { .charts, .split { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .charts { grid-template-columns: 1fr; } }
 .rate-cta h2 { font-size: 19px; margin-bottom: 8px; }
 .rate-cta p { margin: 0 0 14px; color: var(--muted); }
 
 .chart { display: grid; gap: 6px; align-content: start; }
-.bar { display: grid; grid-template-columns: 90px 1fr 24px; gap: 10px; align-items: center; font-size: 14px; }
+.bar { display: grid; grid-template-columns: 150px 1fr 24px; gap: 10px; align-items: center; font-size: 14px; }
 .bar-label { color: var(--muted); }
 .bar-track { height: 8px; background: var(--track); border-radius: 999px; overflow: hidden; }
 .bar-fill { display: block; height: 100%; background: var(--accent); }
