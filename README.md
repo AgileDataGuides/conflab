@@ -71,20 +71,22 @@ A person can add a conference that is missing from the list. A robot checks the 
 
 1. A person presses **Add a conference** on the site and fills in 7 fields: name, website, city and country, start date, end date, format and organiser.
 2. The site opens a GitHub issue form with the answers filled in. The person presses **Create**.
-3. The robot (`.github/workflows/ingest-conference.yml`) checks the entry. It never opens the website link. It replies on the issue and adds a label.
-4. A maintainer reads the issue and adds the label `approved` or `declined`.
-5. On `approved` the robot runs every check again, adds the conference, replies with the link to its page, and closes the issue.
+3. The robot (`.github/workflows/ingest-conference.yml`) checks the entry. It never opens the website link. It replies on the issue and adds a label. The reply shows every fact the robot will store, the website link included, and ends with a check code. The check code is a short fingerprint of the issue text.
+4. A maintainer reads the robot's reply and adds the label `approved` or `declined`.
+5. On `approved` the robot runs every check again. It adds the conference only when the issue text and its look-alikes still give the check code of the robot's newest reply. It then replies with the link to the conference page and closes the issue.
 
 What the robot checks:
 
 | Check | Rule |
 |---|---|
 | Required fields | Name, website, city and country, start date, format |
-| Name | 3 to 100 characters with at least 1 letter. The robot removes a year. No meetup series, no user groups |
-| Website | Starts with `https://`, a real host name, no user name, password or port, 200 characters at most |
+| Form text | 20,000 characters at most. No HTML and no HTML comment. Each heading shows once |
+| Name | 3 to 100 characters with at least 1 letter. The robot removes a year. No meetup series, no user groups. No word that mixes Latin letters with Cyrillic or Greek letters, because such a word can look the same as a listed name |
+| Website | Starts with `https://`, a real host name, no user name, password or port. 200 characters at most, counted on the link as stored (after encoding). When the host name is in the encoded form for non-English letters (it holds `xn--`), the reply says so |
+| Open suggestions | One person can have 3 open at a time. The robot closes a new one above that |
 | Dates | Real dates in `YYYY-MM-DD` form, from 2019-01-01 to 3 years from today. The end date is on or after the start date, and at most 14 days after it |
 | Format | In person, Online, or In person and online |
-| Text | Control characters and hidden characters are removed. Replies show typed text as plain code text, so it cannot add a link or a mention |
+| Text | Control characters and hidden characters are removed. The rating robot uses the same list (`scripts/lib/text.mjs`). Replies show typed text as plain code text, so it cannot add a link or a mention |
 | Double up | The same check the list scripts use (`findDoubleUpPairs` in `scripts/lib/conference-list.mjs`) |
 
 The labels:
@@ -93,22 +95,27 @@ The labels:
 |---|---|---|
 | `conference-suggestion` | The form | A person asked to add a conference |
 | `ready-for-review` | Robot | All checks passed |
-| `possible-double-up` | Robot | The name looks like a conference in the list. The reply names it. Read both before you decide |
+| `possible-double-up` | Robot | The name looks like 1 or more conferences in the list. The reply names each one and gives the count. Read them all before you decide |
 | `approved` | Maintainer | Add it to the list |
 | `declined` | Maintainer | Do not add it. The robot replies with a standard message and closes the issue |
 
-The robot only acts on `approved` or `declined` when the person who added the label has write access.
+The robot only acts on `approved` or `declined` when the person who added the label has write access. For any other person it takes the label off and replies that only a maintainer can approve or decline.
 
 What happens in each case:
 
 | Case | Result |
 |---|---|
 | The conference is already in the list (same short code, same website, or a near-same name) | The robot replies with the link to the conference, so the person can rate it, and closes the issue |
-| The name looks like a conference in the list | The robot adds `possible-double-up` and leaves the issue open. On `approved` it adds the conference and records the pair in `data/not-double-ups.json`, so later checks accept both |
+| The name looks like a conference in the list | The robot adds `possible-double-up` and leaves the issue open. On `approved` it adds the conference and records each pair the reply named in `data/not-double-ups.json`, so later checks accept both |
 | A check fails | The robot replies with the reason and closes the issue |
-| A person edits the issue after the first check | The robot checks again at approval. Read the issue before you add `approved` |
+| A person edits the issue text | The robot checks again, replies with the new facts and a new check code, and takes `approved` off |
+| The issue text, or the conferences it looks like, change between the robot's reply and the `approved` label | The robot adds nothing. It replies that the entry changed, shows the new facts, and takes `approved` off. Read the new reply, then add `approved` again |
 
-A submitted conference is marked `"source": "community"` in `data/conferences.json`, with the GitHub name of the person who added it (`added_by`). The conference page shows that name. Both list scripts read `data/submitted/` and put those conferences back before the double-up check, so a list refresh keeps them. When a source later lists the same conference under another name, the script stops and you add one line to merge the pair.
+A submitted conference is marked `"source": "community"` in `data/conferences.json`, with the GitHub name of the person who added it (`added_by`). The conference page shows that name. Both list scripts read `data/submitted/` and put those conferences back before the double-up check, so a list refresh keeps them.
+
+A file in `data/submitted/` must pass the same rules as the form. It holds a fixed set of keys, `"source": "community"`, a website that passes the website rule, and a GitHub user name in `added_by`. Its file name is its short code. A script skips a file that breaks a rule and prints a warning. A submitted file only adds a conference. It never changes the name or the facts of a conference that a source lists.
+
+When a source later lists the same conference, the result depends on the name. With the same short code, the source entry wins and the submitted file changes nothing. With a name the double-up check catches, the script stops, writes nothing, and names the pair. You then add one line to merge the pair. With a name the check does not catch (for example "Zebra Lakehouse Fest" and "Zebra Lakehouse Festival"), both stay in the list until a person merges them by hand.
 
 Adding a new year to a conference that is already in the list is not part of this flow yet.
 
@@ -138,7 +145,7 @@ Both list scripts run the same double-up check (`scripts/lib/conference-list.mjs
 ## One-time setup on GitHub
 
 1. Turn on GitHub Pages: Settings, Pages, deploy from the `main` branch, root folder.
-2. Create two labels: `rating` and `conference-suggestion`. GitHub drops a label from an issue form when the repo does not have it. The robot makes the other 4 conference labels (`ready-for-review`, `possible-double-up`, `approved`, `declined`) on its first run.
+2. Create two labels: `rating` and `conference-suggestion`. GitHub drops a label from an issue form when the repo does not have it. The robot makes the other 4 conference labels (`ready-for-review`, `possible-double-up`, `approved`, `declined`) only when a label call fails, which is its first run. A maintainer can also create the 4 labels once by hand.
 3. Check that Actions has read and write permission: Settings, Actions, General, Workflow permissions.
 
 ## Data

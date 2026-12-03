@@ -192,6 +192,13 @@ check('files that do not match their own name, year, folder or user pattern are 
 
 r = run({ [GO]: 'a\u202Eb\u200Bc\u2066d\uFEFFe\u200Ff' });
 check('strips zero-width and text-direction characters', r.code === 0 && saved().go_if === 'abcdef', JSON.stringify(saved().go_if));
+{
+  // Every row of the shared hidden-character list (scripts/lib/text.mjs), first and last code point.
+  const { HIDDEN_RANGES } = await import('./lib/text.mjs');
+  const points = HIDDEN_RANGES.flatMap(([a, b]) => [a, b]).filter((p) => p !== 0); // an environment variable cannot hold U+0000
+  r = run({ [GO]: `a${points.map((p) => String.fromCodePoint(p)).join('b')}c` });
+  check(`strips all ${HIDDEN_RANGES.length} kinds of hidden character in the shared list`, r.code === 0 && /^ab+c$/.test(saved().go_if) && saved().go_if.length === points.length + 1, JSON.stringify(saved().go_if));
+}
 r = run({});
 check('the conference name in the reply sits inside backticks', r.code === 0 && /rating for `[^`]+` \(2025\)/.test(r.out) && (r.out.match(/`/g) || []).length === 2, r.out);
 

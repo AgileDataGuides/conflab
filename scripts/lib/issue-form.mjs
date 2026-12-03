@@ -1,6 +1,8 @@
 // Helpers for scripts that read a GitHub issue form. The issue text is untrusted.
 // Every helper cuts the text to a fixed length before a regex runs on it.
 
+import { stripHidden } from './text.mjs';
+
 const MAX_BODY = 20000; // An honest form is under 2000 characters.
 const MAX_LINE = 1000;
 
@@ -19,15 +21,27 @@ export function parseBody(body) {
   return fields;
 }
 
-// The first line of a value, without control characters and without hidden
-// characters (zero-width and direction-override characters). Hidden characters
-// can make one name look like another, or show text in a different order.
+// The strict reader, for a form that a second person approves. GitHub does not
+// show an HTML comment, and "first label wins" would then let a hidden block
+// set a field that the approver never sees. So this reader refuses a form that
+// holds HTML, a form that uses a label twice, and a form that is too long.
+// Returns { fields } or { problem: 'long' | 'html' | 'repeat' }.
+export function parseBodyStrict(body) {
+  const text = String(body);
+  if (text.length > MAX_BODY) return { problem: 'long' };
+  if (/<[!/?A-Za-z]/.test(text)) return { problem: 'html' };
+  const labels = text.replace(/\r\n/g, '\n').split(/^### +/m).slice(1).map((part) => part.split('\n')[0].trim().toLowerCase());
+  if (new Set(labels).size !== labels.length) return { problem: 'repeat' };
+  return { fields: parseBody(text) };
+}
+
+// The first line of a value, without hidden characters (control, zero-width,
+// filler and direction characters, listed in text.mjs). Hidden characters can
+// make one name look like another, or show text in a different order.
 export function oneLine(value) {
-  return String(value ?? '')
-    .slice(0, MAX_LINE)
+  return stripHidden(String(value ?? '').slice(0, MAX_LINE))
     .split('\n')[0]
-    .replace(/[\u0000-\u001F\u007F]/g, '')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\t\r]/g, ' ')
     .trim();
 }
 

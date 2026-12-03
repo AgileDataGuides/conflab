@@ -10,12 +10,12 @@
 (function (root) {
   'use strict';
 
-  const FORMATS = ['In person', 'Online', 'In person and online']; // Keep FORMATS in scripts/ingest-conference.mjs the same.
+  const FORMATS = ['In person', 'Online', 'In person and online']; // Keep FORMATS in scripts/lib/submitted.mjs the same.
   const MIN_NAME = 3;
   const MAX_NAME = 100;
   const MAX_PLACE = 80;
   const MAX_ORGANISER = 80;
-  const MAX_URL = 200;
+  const MAX_URL = 200; // Counts the link after encoding. Keep MAX_URL in scripts/lib/submitted.mjs the same.
   const FIRST_DATE = '2019-01-01';
   const YEARS_AHEAD = 3;
   const MAX_EVENT_DAYS = 14;
@@ -67,16 +67,37 @@
       return false;
     }
     if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
+    // Encoding can make the stored link longer than the typed text.
+    if (url.href.length > MAX_URL || url.href.includes('`')) return false;
     return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(url.hostname) && !/^[\d.]+$/.test(url.hostname);
   }
+
+  // True when one word mixes Latin letters with Cyrillic or Greek letters.
+  // Such a word can look the same as a name that is already in the list.
+  const mixesScripts = (text) => text.split(/[^\p{L}\p{N}]+/u).some((word) => /\p{Script=Latin}/u.test(word) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(word));
+
+  // The name as the robot stores it: no odd symbols, no year. Keep cleanName in
+  // scripts/ingest-conference.mjs the same, so the page and the robot agree.
+  const bareName = (text) =>
+    String(text || '')
+      .slice(0, MAX_NAME * 2)
+      .replace(/[^\p{L}\p{N} .,:&+'()-]/gu, ' ')
+      .replace(/\b20\d\d\b/g, ' ')
+      .replace(/(^|\s)'\d\d\b/g, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/^[\s\-:,.]+|[\s\-:,]+$/g, '')
+      .trim();
 
   // Returns the first problem as a sentence, or '' when the answers are good.
   // `v` holds trimmed strings: name, website, location, start, end, format, organiser.
   // Every length check runs before the regex on the same text.
   function problem(v, today) {
-    if (v.name.length < MIN_NAME || v.name.length > MAX_NAME || !/\p{L}/u.test(v.name)) return `Type the conference name, ${MIN_NAME} to ${MAX_NAME} characters. Leave the year out.`;
+    const name = bareName(v.name);
+    if (name.length < MIN_NAME || name.length > MAX_NAME || !/\p{L}/u.test(name)) return `Type the conference name, ${MIN_NAME} to ${MAX_NAME} characters. Leave the year out.`;
+    if (mixesScripts(v.name)) return 'A word in the name mixes letters from two alphabets. Type the name in one alphabet.';
     if (/\b(meet-?ups?|user ?groups?)\b/i.test(v.name)) return 'Conflab lists conferences. It does not list meetup series or user groups.';
-    if (!websiteOk(v.website)) return 'Type the full website link. It must start with https://';
+    if (/[<>]/.test(v.name + v.location + v.organiser)) return 'Take the "<" and ">" characters out. The robot does not accept HTML.';
+    if (!websiteOk(v.website)) return `Type the full website link. It must start with https:// and be ${MAX_URL} characters at most.`;
     if (!FORMATS.includes(v.format)) return 'Pick a format.';
     if (v.format !== 'Online' && (v.location.length < 2 || v.location.length > MAX_PLACE)) return 'Type the city and country, for example "Auckland, New Zealand".';
     if (!isDate(v.start) || v.start < FIRST_DATE || v.start > lastDate(today)) return `Pick the start date of the next event, or of the latest one. It must be from 2019 to ${lastDate(today).slice(0, 4)}.`;
