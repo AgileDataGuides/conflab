@@ -1,4 +1,4 @@
-// Untapped Conferences. A static page: it reads two JSON files and draws the list.
+// Conflab. A static page: it reads two JSON files and draws the list.
 // All text from data files goes in through textContent, never innerHTML.
 (function () {
   'use strict';
@@ -260,7 +260,7 @@
       ['Status', c.status_note ? c.status_note.charAt(0).toUpperCase() + c.status_note.slice(1) : ''],
     ].filter(([, v]) => v);
 
-    document.title = `${c.name}: ratings · Untapped Conferences`;
+    document.title = `${c.name}: ratings · Conflab`;
     app.replaceChildren(
       h('p', { class: 'back' }, h('a', { href: '#/' }, '← All conferences')),
       h(
@@ -294,7 +294,7 @@
   }
 
   function renderAbout() {
-    document.title = 'How it works · Untapped Conferences';
+    document.title = 'How it works · Conflab';
     const repoUrl = `https://github.com/${cfg.repo}`;
     app.replaceChildren(
       h(
@@ -319,7 +319,7 @@
 
   function route() {
     const hash = location.hash.replace(/^#\/?/, '');
-    document.title = 'Untapped Conferences: ratings for data conferences';
+    document.title = 'Conflab: ratings for data conferences';
     if (hash.startsWith('c/')) {
       let slug = '';
       try {
