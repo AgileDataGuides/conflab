@@ -2,6 +2,23 @@
 
 Ratings for data conferences, written by people who went. The goal: help someone else see which conference is worth attending.
 
+## Use it
+
+The site is live at **https://agiledataguides.github.io/conflab/**
+
+| You want to | Go to |
+|---|---|
+| See the ratings | [The conference list](https://agiledataguides.github.io/conflab/). Open a conference to see what people said |
+| Add a rating | Open a conference and press **Rate this conference** |
+| Add people to your circle | [Your circle](https://agiledataguides.github.io/conflab/#/circle). Your circle is the people whose opinion you trust |
+| Add a conference that is missing | [Add a conference](https://agiledataguides.github.io/conflab/#/new) |
+
+You need a GitHub account to add a rating or a conference. You do not need one to read the ratings or to keep a circle.
+
+## Who made it
+
+Conflab was created by Shane Gibson, Johnny Winter and Andy Cutler.
+
 ## How it works
 
 There is no server and no database. The whole app is this repo.
