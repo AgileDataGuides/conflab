@@ -1,7 +1,7 @@
 // Shared helpers for the scripts that build data/conferences.json.
 // The double-up check lives here so every script that adds conferences runs the same one.
 
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -87,56 +87,6 @@ export function readApprovedPairs() {
   });
 }
 for (const p of readApprovedPairs()) NOT_DOUBLE_UPS.add(p.pair);
-
-// Conferences that people submitted live one per file in data/submitted/.
-// That folder is the master copy. Every script that rebuilds the list calls
-// this before the double-up check, so a rebuild never drops a submitted conference.
-// When the list already has the slug (a source now lists the same conference),
-// the source's event details win and the submitted facts fill the gaps.
-// A file that is broken or edited by hand is skipped with a warning. It never
-// stops the rebuild.
-function readSubmitted(dir, file) {
-  let sub;
-  try {
-    sub = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-  } catch {
-    return null;
-  }
-  const text = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
-  const good =
-    sub && typeof sub === 'object' && !Array.isArray(sub) &&
-    text(sub.slug, 120) && /^[a-z0-9-]+$/.test(sub.slug) && file === `${sub.slug}.json` &&
-    text(sub.name, 200) && text(sub.location, 200) && text(sub.event_start, 10) && /^\d{4}-\d{2}-\d{2}$/.test(sub.event_start) &&
-    (sub.event_url == null || (text(sub.event_url, 300) && sub.event_url.startsWith('https://')));
-  return good ? sub : null;
-}
-
-export function mergeSubmitted(conferences) {
-  const dir = join(dataDir, 'submitted');
-  if (!existsSync(dir)) return 0;
-  const bySlug = new Map(conferences.map((c) => [c.slug, c]));
-  let added = 0;
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
-    const sub = readSubmitted(dir, file);
-    if (!sub) {
-      console.warn(`Warning: skipped a bad file in data/submitted (file ${added + 1} or later in name order).`);
-      continue;
-    }
-    const have = bySlug.get(sub.slug);
-    if (!have) {
-      conferences.push(sub);
-      bySlug.set(sub.slug, sub);
-      added++;
-      continue;
-    }
-    for (const [key, value] of Object.entries(sub)) {
-      const empty = have[key] == null || (Array.isArray(have[key]) && !have[key].length);
-      if (empty) have[key] = value;
-    }
-    have.name = sub.name;
-  }
-  return added;
-}
 
 export const REGION_BY_COUNTRY = {
   Australia: 'Oceania', 'New Zealand': 'Oceania',

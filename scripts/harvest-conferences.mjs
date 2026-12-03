@@ -23,7 +23,8 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slugify, dateText, daysApart, findDoubleUps, mergeSubmitted } from './lib/conference-list.mjs';
+import { slugify, dateText, daysApart, findDoubleUps } from './lib/conference-list.mjs';
+import { mergeSubmitted } from './lib/submitted.mjs';
 
 const API = 'https://callfordataspeakers.com/api/events';
 const SOURCE_PAGE = 'https://callfordataspeakers.com/list';
@@ -206,7 +207,7 @@ const submitted = mergeSubmitted(conferences);
 
 const problems = findDoubleUps(conferences);
 if (problems.length) {
-  console.error('Possible double ups. Add an ALIASES entry to merge a pair, or a NOT_DOUBLE_UPS entry (scripts/lib/conference-list.mjs) to keep both:\n  ' + problems.join('\n  '));
+  console.error('Possible double ups. Add an ALIASES entry to merge a pair, or a NOT_DOUBLE_UPS entry (scripts/lib/conference-list.mjs) to keep both. A conference that a person submitted has its file in data/submitted/<short code>.json:\n  ' + problems.join('\n  '));
   process.exit(1);
 }
 

@@ -14,7 +14,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dateText, findDoubleUps, mergeSubmitted, REGION_BY_COUNTRY } from './lib/conference-list.mjs';
+import { dateText, findDoubleUps, REGION_BY_COUNTRY } from './lib/conference-list.mjs';
+import { mergeSubmitted } from './lib/submitted.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outFile = join(root, 'data', 'conferences.json');
@@ -140,7 +141,7 @@ conferences.sort((a, b) => a.name.localeCompare(b.name));
 
 const problems = findDoubleUps(conferences);
 if (problems.length) {
-  console.error('Possible double ups. Add a CROSS_SOURCE entry to merge a pair, or a NOT_DOUBLE_UPS entry (scripts/lib/conference-list.mjs) to keep both:\n  ' + problems.join('\n  '));
+  console.error('Possible double ups. Add a CROSS_SOURCE entry to merge a pair, or a NOT_DOUBLE_UPS entry (scripts/lib/conference-list.mjs) to keep both. A conference that a person submitted has its file in data/submitted/<short code>.json:\n  ' + problems.join('\n  '));
   process.exit(1);
 }
 

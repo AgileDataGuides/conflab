@@ -233,7 +233,7 @@
   // `current` is the set of ratings that are each person's newest year.
   function reviewItem(r, redraw, current) {
     const isIn = inCircle(r.user);
-    const why = r.role === 'organiser' ? ' Shown, not counted.' : !current.has(r) ? ' This person rated a later year. Shown, not counted.' : '';
+    const why = r.role === 'organiser' ? ' Shown, not counted.' : !R.isValid(r) ? ' This rating has an answer the site does not know. Shown, not counted.' : !current.has(r) ? ' This person rated a later year. Shown, not counted.' : '';
     const canAdd = Boolean(cleanUser(r.user));
     const tips = [R.tipSentence('go_if', r.go_if), R.tipSentence('skip_if', r.skip_if)].filter(Boolean).join(' ');
     return h(

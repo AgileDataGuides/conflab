@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { stripHidden } from './lib/text.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ratingsDir = join(root, 'data', 'ratings');
@@ -52,10 +53,9 @@ function parseBody(body) {
 // The cap counts whole code points, so it never cuts a one-part emoji in half.
 // An emoji made of several parts (a flag, a family) can still lose its tail at the cap.
 function cleanLine(value, lead, max) {
-  const line = value
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
-    // Zero-width and text-direction characters. They can hide text or make a line read backwards.
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+  // Control, zero-width, filler and text-direction characters. They can hide text
+  // or make a line read backwards. The list is in scripts/lib/text.mjs.
+  const line = stripHidden(value)
     .replace(/\s+/g, ' ')
     .trim()
     .replace(new RegExp(`^${lead}(?=[ .\u2026]|$)[ .\u2026]*`, 'i'), '');

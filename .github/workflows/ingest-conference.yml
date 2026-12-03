@@ -2,7 +2,7 @@ name: Add a conference
 
 on:
   issues:
-    types: [opened, labeled]
+    types: [opened, edited, labeled]
 
 permissions:
   contents: write
@@ -12,15 +12,22 @@ permissions:
 # The save step retries instead.
 #
 # The flow:
-#   1. A person opens an "Add a conference" issue.        -> job "check"
-#   2. A maintainer adds the label "approved" or "declined". -> job "decide"
-# Labels the robot adds with the built-in token do not start a new run.
+#   1. A person opens an "Add a conference" issue.           -> job "check"
+#      The robot's reply shows every fact it will store, and ends with a check
+#      code (a short SHA-256 of the issue text).
+#   2. The person edits the issue text.                       -> job "check" again, with a new reply and code
+#   3. A maintainer adds the label "approved" or "declined".  -> job "decide"
+#      "approved" only adds the conference when the issue text still has the
+#      check code of the robot's newest reply. So a maintainer never approves
+#      text they did not see.
+# Labels and comments the robot makes with the built-in token do not start a new run.
 
 jobs:
-  # ---------- 1. the issue was opened: run the checks, write nothing ----------
+  # ---------- 1 and 2. the issue was opened or its text changed: run the checks, write nothing ----------
   check:
     if: >-
-      github.event.action == 'opened' &&
+      (github.event.action == 'opened' ||
+       (github.event.action == 'edited' && github.event.changes.body != null && github.event.issue.state == 'open' && github.event.sender.type != 'Bot')) &&
       (contains(github.event.issue.labels.*.name, 'conference-suggestion') || startsWith(github.event.issue.title, 'Add conference:'))
     runs-on: ubuntu-latest
     steps:
@@ -35,6 +42,8 @@ jobs:
       - name: Check the conference
         id: check
         env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ github.event.action }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_USER: ${{ github.event.issue.user.login }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
@@ -44,6 +53,12 @@ jobs:
           STATUS_FILE: ${{ runner.temp }}/status.txt
         run: |
           set +e
+          # One person can have 3 suggestions open. This stops a flood of issues
+          # from one account. The count is taken for a new issue only.
+          if [ "$ACTION" = "opened" ]; then
+            OPEN_SUGGESTIONS="$(gh issue list --repo "$GITHUB_REPOSITORY" --author "$ISSUE_USER" --label conference-suggestion --state open --limit 20 --json number --jq length 2>/dev/null || echo 0)"
+            export OPEN_SUGGESTIONS
+          fi
           node scripts/ingest-conference.mjs check
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -60,23 +75,31 @@ jobs:
         run: |
           status=""
           if [ "$CODE" = "0" ] || [ "$CODE" = "2" ]; then status="$(cat "$STATUS_FILE")"; fi
-          # GitHub refuses a label the repo does not have, so make them first.
-          label() { gh label create "$1" --repo "$GITHUB_REPOSITORY" --color "$2" --description "$3" 2>/dev/null || true; }
-          label conference-suggestion 1d76db "A person asked to add a conference"
-          label ready-for-review 0e8a16 "The robot's checks passed"
-          label possible-double-up fbca04 "Looks like a conference already in the list"
-          label approved 0e8a16 "A maintainer says: add it to the list"
-          label declined d93f0b "A maintainer says: do not add it"
+          # GitHub refuses a label the repo does not have. The labels are made
+          # only when a label call fails, so a normal run spends no calls on them.
+          make_labels() {
+            label() { gh label create "$1" --repo "$GITHUB_REPOSITORY" --color "$2" --description "$3" 2>/dev/null || true; }
+            label conference-suggestion 1d76db "A person asked to add a conference"
+            label ready-for-review 0e8a16 "The robot's checks passed"
+            label possible-double-up fbca04 "Looks like a conference already in the list"
+            label approved 0e8a16 "A maintainer says: add it to the list"
+            label declined d93f0b "A maintainer says: do not add it"
+          }
+          set_labels() {
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" "$@" 2>/dev/null && return 0
+            make_labels
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" "$@"
+          }
           case "$status" in
             ready)
               gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Thank you. $(cat "$RESULT_FILE")"
-              gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label conference-suggestion --add-label ready-for-review
+              set_labels --add-label conference-suggestion,ready-for-review --remove-label possible-double-up,approved
               ;;
             near-match)
               gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Thank you. $(cat "$RESULT_FILE")"
-              gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label conference-suggestion --add-label possible-double-up
+              set_labels --add-label conference-suggestion,possible-double-up --remove-label ready-for-review,approved
               ;;
-            double-up)
+            double-up|too-many)
               gh issue close "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --reason "not planned" --comment "$(cat "$RESULT_FILE")"
               ;;
             rejected)
@@ -87,7 +110,7 @@ jobs:
               ;;
           esac
 
-  # ---------- 2. a maintainer added "approved" or "declined" ----------
+  # ---------- 3. a maintainer added "approved" or "declined" ----------
   decide:
     if: >-
       github.event.action == 'labeled' &&
@@ -112,6 +135,8 @@ jobs:
           else
             echo "allowed=false" >> "$GITHUB_OUTPUT"
             gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"
+            # The reply holds fixed words only. It holds no text from the issue.
+            gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Only a maintainer can approve or decline a conference. The label was removed. A maintainer is a person with write access to this repo."
             echo "::notice::The label was removed. Only a person with write access can approve or decline."
           fi
 
@@ -130,13 +155,15 @@ jobs:
         with:
           node-version: 22
 
-      # Result codes: 0 = added, 2 = rejected (a check failed), anything else = our fault.
+      # Result codes: 0 = added, 2 = not added (a check failed, or the issue text
+      # changed after the robot's last reply), anything else = our fault.
       # If another commit lands first, the push fails. The loop then starts again
       # from the newest main, and the script runs every check again.
       - name: Check again, add and commit the conference
         id: save
         if: steps.who.outputs.allowed == 'true' && github.event.label.name == 'approved'
         env:
+          GH_TOKEN: ${{ github.token }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_USER: ${{ github.event.issue.user.login }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
@@ -147,6 +174,11 @@ jobs:
           STATUS_FILE: ${{ runner.temp }}/status.txt
         run: |
           set +e
+          # The check code from the robot's newest reply that holds one. Only
+          # comments by the robot's own account count, so nobody can post a code.
+          # The typed text in a reply has no backticks, so it cannot fake this line.
+          CHECKED_CODE="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments?per_page=100" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body' | grep -o 'Check code: `[0-9a-f]\{16\}`' | tail -n 1 | grep -o '[0-9a-f]\{16\}')"
+          export CHECKED_CODE
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           code=1
@@ -174,9 +206,17 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           CODE: ${{ steps.save.outputs.code }}
           RESULT_FILE: ${{ runner.temp }}/result.txt
+          STATUS_FILE: ${{ runner.temp }}/status.txt
         run: |
+          status=""
+          if [ "$CODE" = "2" ]; then status="$(cat "$STATUS_FILE")"; fi
           if [ "$CODE" = "0" ]; then
             gh issue close "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --reason completed --comment "$(cat "$RESULT_FILE") Thank you."
+          elif [ "$status" = "changed" ]; then
+            # The issue text is not the text the maintainer saw. The reply shows
+            # the new text and a new check code. The label comes off.
+            gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$(cat "$RESULT_FILE")"
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label approved
           elif [ "$CODE" = "2" ]; then
             gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "This conference was not added. $(cat "$RESULT_FILE")"
             gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label approved
