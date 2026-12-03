@@ -6,6 +6,12 @@
 (function (root) {
   'use strict';
 
+  // One answer list for the three parts and for the venue. Worded, never a number.
+  const VIEWS = [
+    { code: 'go', label: 'A reason to go' },
+    { code: 'same', label: 'Made no difference' },
+    { code: 'avoid', label: 'A reason not to go' },
+  ];
   const PARTS = [
     { code: 'content', label: 'Content' },
     { code: 'networking', label: 'Networking' },
@@ -25,23 +31,20 @@
         { code: 'must', label: 'Yes, I would not miss it', weight: 3 },
       ],
     },
-    best: {
-      label: 'What was it best at?',
-      help: 'Pick one. Content is the sessions. Networking is the people you met and the hallway chats. Social is the parties and the fun.',
-      options: PARTS,
+    content: {
+      label: 'Content',
+      help: 'The sessions and the talks.',
+      options: VIEWS,
     },
-    weakest: {
-      label: 'What was the weakest part?',
-      help: 'Pick one. Every conference has a weakest part, even a great one. Pick Social if there was no social event.',
-      options: PARTS,
+    networking: {
+      label: 'Networking',
+      help: 'The people you met and the hallway chats.',
+      options: VIEWS,
     },
-    let_down: {
-      label: 'Did the weakest part let the event down?',
-      help: 'Be blunt. This is the answer other people need most.',
-      options: [
-        { code: 'no', label: 'No, it was still good' },
-        { code: 'yes', label: 'Yes, it let the event down' },
-      ],
+    social: {
+      label: 'Social',
+      help: 'The parties and the fun. Pick "Made no difference" if there was no social event.',
+      options: VIEWS,
     },
     role: {
       label: 'I went as',
@@ -56,14 +59,10 @@
     venue: {
       label: 'Venue and location',
       help: 'The venue and what is around it. Was it easy to get to? Was there anything to do nearby?',
-      options: [
-        { code: 'go', label: 'A reason to go' },
-        { code: 'same', label: 'Made no difference' },
-        { code: 'avoid', label: 'A reason not to go' },
-      ],
+      options: VIEWS,
     },
   };
-  const FIELD_ORDER = ['plan', 'best', 'weakest', 'let_down', 'role', 'venue'];
+  const FIELD_ORDER = ['plan', 'content', 'networking', 'social', 'role', 'venue'];
 
   // The two optional text lines.
   const TEXT_FIELDS = {
@@ -92,8 +91,8 @@
 
   const tally = (list) => Object.fromEntries(list.map((c) => [c, 0]));
 
-  // True when every answer of a rating is a code from its list, and best is not weakest.
-  const isValid = (r) => Boolean(r) && FIELD_ORDER.every((key) => codes(key).includes(r[key])) && r.best !== r.weakest;
+  // True when every answer of a rating is a code from its list.
+  const isValid = (r) => Boolean(r) && FIELD_ORDER.every((key) => codes(key).includes(r[key]));
 
   // One person can rate one conference once for each year they went. Only the
   // rating with the newest year is that person's current rating. The older ones
@@ -135,13 +134,15 @@
       roles: tally(codes('role')),
       attendees: { count: 0, attending: 0 },
       insiders: { count: 0, attending: 0 },
-      best: tally(parts),
-      weakest: tally(parts),
-      let_down: tally(parts),
-      let_down_total: 0,
+      // For each part: how many picked each answer.
+      parts: Object.fromEntries(parts.map((c) => [c, tally(codes(c))])),
+      // How many ratings said at least one part was a reason not to go.
+      avoid_any: 0,
       venue: tally(codes('venue')),
-      attending_best: tally(parts),
-      not_attending_let_down: tally(parts),
+      // Among people who plan to attend: how many said each part was a reason to go.
+      attending_go: tally(parts),
+      // Among people who do not: how many said each part was a reason not to go.
+      not_attending_avoid: tally(parts),
     };
     const current = currentRatings(ratings);
     for (const r of ratings) {
@@ -157,17 +158,19 @@
       if (plans) {
         s.attending += 1;
         group.attending += 1;
-        s.attending_best[r.best] += 1;
       }
       if (r.plan === 'must') s.must += 1;
-      s.best[r.best] += 1;
-      s.weakest[r.weakest] += 1;
       s.venue[r.venue] += 1;
-      if (r.let_down === 'yes') {
-        s.let_down[r.weakest] += 1;
-        s.let_down_total += 1;
-        if (!plans) s.not_attending_let_down[r.weakest] += 1;
+      let avoided = false;
+      for (const c of parts) {
+        s.parts[c][r[c]] += 1;
+        if (r[c] === 'go' && plans) s.attending_go[c] += 1;
+        if (r[c] === 'avoid') {
+          avoided = true;
+          if (!plans) s.not_attending_avoid[c] += 1;
+        }
       }
+      if (avoided) s.avoid_any += 1;
     }
     return s;
   }
@@ -202,16 +205,17 @@
   const GO_WORDS = { content: 'the content', networking: 'the networking', social: 'the social events' };
   const SKIP_WORDS = { content: 'the talks', networking: 'the networking', social: 'the social events' };
 
-  // "Go for X" needs at least half of the counted ratings to pick X as best, and
-  // at least half to plan to attend. A page must not say "0 of 5 plan to attend"
-  // and then "Go for the content".
+  // "Go for X" needs at least half of the counted ratings to say part X was a
+  // reason to go, and at least half to plan to attend. A page must not say
+  // "0 of 5 plan to attend" and then "Go for the content".
   function goParts(s) {
     if (s.attending * 2 < s.counted) return [];
-    return PARTS.map((p) => p.code).filter((c) => s.best[c] > 0 && s.best[c] * 2 >= s.counted);
+    return PARTS.map((p) => p.code).filter((c) => s.parts[c].go * 2 >= s.counted && s.parts[c].go > s.parts[c].avoid);
   }
-  // "Skip the X" needs at least half to pick X as weakest, and at least half of those to say it let the event down.
+  // "Skip the X" needs at least half to say part X was a reason not to go.
+  // When exactly half say "go" and half say "not go", the line names the part in neither sentence.
   function skipParts(s) {
-    return PARTS.map((p) => p.code).filter((c) => s.weakest[c] > 0 && s.weakest[c] * 2 >= s.counted && s.let_down[c] * 2 >= s.weakest[c]);
+    return PARTS.map((p) => p.code).filter((c) => s.parts[c].avoid * 2 >= s.counted && s.parts[c].avoid > s.parts[c].go);
   }
 
   // The blunt line. The app writes it from the counts. Empty below 5 counted ratings.
@@ -220,11 +224,13 @@
     const go = goParts(s).map((c) => GO_WORDS[c]);
     const skip = skipParts(s).map((c) => SKIP_WORDS[c]);
     const out = [];
-    if (go.length) out.push(`Go for ${go.join(' and ')}.`);
-    if (skip.length) out.push(`Skip ${skip.join(' and ')}.`);
-    // "Nothing let it down." is said only when fewer than half said a part did.
-    // At half or more with no "Skip" part, the line says nothing about it.
-    else if (s.let_down_total * 2 < s.counted) out.push('Nothing let it down.');
+    // Two parts: "a and b". Three parts: "a, b and c".
+    const list = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0]);
+    if (go.length) out.push(`Go for ${list(go)}.`);
+    if (skip.length) out.push(`Skip ${list(skip)}.`);
+    // "Nothing let it down." is said only when fewer than half named a part as
+    // a reason not to go. At half or more with no "Skip" part, the line says nothing about it.
+    else if (s.avoid_any * 2 < s.counted) out.push('Nothing let it down.');
     return out.join(' ');
   }
 
@@ -258,38 +264,28 @@
     return out.join(' ');
   }
 
-  const bestLine = (s) => `Best at: ${ranked(s.best).map((p) => `${p.label} ${p.n}`).join('. ')}.`;
-  const weakestLine = (s) => `Weakest part: ${ranked(s.weakest).map((p) => `${p.label} ${p.n}`).join('. ')}.`;
-
-  function letDownLine(s) {
-    const skip = skipParts(s);
-    if (!isEarly(s) && skip.length) {
-      const named = skip.reduce((a, c) => a + s.let_down[c], 0);
-      // When more people said yes than the named part holds, the total follows.
-      const rest = s.let_down_total > named ? ` ${s.let_down_total} of ${s.counted} said yes in total.` : '';
-      return `Let the event down: ${skip.map((c) => `${s.let_down[c]} of the ${s.weakest[c]} who picked ${labelOf('best', c)} said yes`).join('. ')}.${rest}`;
-    }
-    const named = ranked(s.let_down).filter((p) => p.n).map((p) => `${p.label} ${p.n}`);
-    return `Let the event down: ${s.let_down_total} of ${s.counted} said yes${named.length ? ` (${named.join(', ')})` : ''}.`;
+  // One question as a sentence of counts. The full page shows all three counts
+  // in form order. An early page shows only the answers that were picked, biggest first.
+  function answerLine(label, counts, early) {
+    let rows = VIEWS.map((o) => ({ label: o.label, n: counts[o.code] }));
+    if (early) rows = rows.filter((r) => r.n).sort((a, b) => b.n - a.n);
+    return rows.length ? `${label}: ${rows.map((r) => `${r.label} ${r.n}`).join('. ')}.` : '';
   }
-
-  // The full page shows all three counts in form order. An early page shows
-  // only the answers that were picked, biggest first.
-  function venueLine(s) {
-    let rows = FIELDS.venue.options.map((o) => ({ label: o.label, n: s.venue[o.code] }));
-    if (isEarly(s)) rows = rows.filter((r) => r.n).sort((a, b) => b.n - a.n);
-    return rows.length ? `Venue and location: ${rows.map((r) => `${r.label} ${r.n}`).join('. ')}.` : '';
-  }
+  const partLine = (s, code) => answerLine(FIELDS[code].label, s.parts[code], isEarly(s));
+  const venueLine = (s) => answerLine(FIELDS.venue.label, s.venue, isEarly(s));
+  // The counts of one question as rows for a chart, in form order.
+  const answerRows = (counts) => VIEWS.map((o) => ({ label: o.label, n: counts[o.code] }));
 
   // The two groups side by side, for a conference where opinion is split.
   function splitLines(s) {
     if (!isSplit(s)) return [];
     const yes = s.attending, no = s.counted - s.attending;
-    const best = ranked(s.attending_best)[0];
-    const down = ranked(s.not_attending_let_down)[0];
+    const best = ranked(s.attending_go)[0];
+    const down = ranked(s.not_attending_avoid)[0];
+    const share = (n, of) => (n === of ? `All ${of}` : `${n} of them`);
     return [
-      `Who plans to attend the next one: ${yes} ${people(yes)}. ${best.n === yes ? `All ${yes}` : `${best.n} of them`} picked ${best.label} as best.`,
-      `Who does not: ${no} ${people(no)}. ${down.n ? `${down.n === no ? `All ${no}` : `${down.n} of them`} said ${down.label} let the event down.` : 'None of them said a part let the event down.'}`,
+      `Who plans to attend the next one: ${yes} ${people(yes)}. ${best.n ? `${share(best.n, yes)} said ${best.label} was a reason to go.` : 'None of them said a part was a reason to go.'}`,
+      `Who does not: ${no} ${people(no)}. ${down.n ? `${share(down.n, no)} said ${down.label} was a reason not to go.` : 'None of them said a part was a reason not to go.'}`,
     ];
   }
 
@@ -298,7 +294,7 @@
   // One rating as a sentence. It comes after the rater's name and a colon.
   function ratingSentence(r) {
     if (!isValid(r)) return 'This rating has an answer the app does not know. Shown, not counted.';
-    return `${PLAN_WORDS[r.plan]}. Best at ${labelOf('best', r.best)}. Weakest: ${labelOf('weakest', r.weakest)}. ${r.let_down === 'yes' ? 'It let the event down.' : 'It did not let the event down.'}`;
+    return `${PLAN_WORDS[r.plan]}. ${PARTS.map((p) => `${p.label}: ${labelOf(p.code, r[p.code]).toLowerCase()}`).join('. ')}.`;
   }
   // A "Go if" or "Skip if" line as a sentence. The lead words ("Go if you") go
   // in front, unless the person typed their own start ("Go if your team...").
@@ -322,9 +318,9 @@
   }
 
   const api = {
-    PARTS, FIELDS, FIELD_ORDER, TEXT_FIELDS, TEXT_HELP, MAX_LINE, MIN_FOR_VERDICT, MIN_FOR_SPLIT,
+    PARTS, VIEWS, FIELDS, FIELD_ORDER, TEXT_FIELDS, TEXT_HELP, MAX_LINE, MIN_FOR_VERDICT, MIN_FOR_SPLIT,
     codes, labelOf, matchOption, summarise, isEarly, isSplit, wilsonLow, sortScore,
-    bluntLine, headline, groupsLine, earlyNote, bestLine, weakestLine, letDownLine, venueLine, splitLines,
+    bluntLine, headline, groupsLine, earlyNote, partLine, venueLine, answerRows, splitLines,
     ratingSentence, tipSentence, roleWord, cardLine, ranked, isValid, currentRatings, isCounted,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

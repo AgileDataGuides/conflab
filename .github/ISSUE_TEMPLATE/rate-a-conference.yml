@@ -32,27 +32,27 @@ body:
     validations:
       required: true
   - type: input
-    id: best
+    id: content
     attributes:
-      label: What was it best at?
-      description: 'Pick one. Content is the sessions. Networking is the people you met and the hallway chats. Social is the parties and the fun. Type one of: Content, Networking, Social.'
-      placeholder: "Content"
+      label: Content
+      description: 'The sessions and the talks. Type one of: "A reason to go", "Made no difference", "A reason not to go".'
+      placeholder: "Made no difference"
     validations:
       required: true
   - type: input
-    id: weakest
+    id: networking
     attributes:
-      label: What was the weakest part?
-      description: 'Pick one. Every conference has a weakest part, even a great one. Pick Social if there was no social event. Type one of: Content, Networking, Social. It must be different from your answer to "What was it best at?".'
-      placeholder: "Social"
+      label: Networking
+      description: 'The people you met and the hallway chats. Type one of: "A reason to go", "Made no difference", "A reason not to go".'
+      placeholder: "Made no difference"
     validations:
       required: true
   - type: input
-    id: let_down
+    id: social
     attributes:
-      label: Did the weakest part let the event down?
-      description: 'Be blunt. This is the answer other people need most. Type one of: "No, it was still good", "Yes, it let the event down".'
-      placeholder: "No, it was still good"
+      label: Social
+      description: 'The parties and the fun. Pick "Made no difference" if there was no social event. Type one of: "A reason to go", "Made no difference", "A reason not to go".'
+      placeholder: "Made no difference"
     validations:
       required: true
   - type: input

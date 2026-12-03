@@ -226,14 +226,14 @@
   }
   // `line` is the same counts as one sentence, for a screen reader.
   function countChart(title, line, counts, total) {
-    return h('div', { class: 'chart', role: 'group', 'aria-label': line }, h('h3', {}, title), R.ranked(counts).map((p) => countBar(p.label, p.n, total)));
+    return h('div', { class: 'chart', role: 'group', 'aria-label': line }, h('h3', {}, title), R.answerRows(counts).map((p) => countBar(p.label, p.n, total)));
   }
 
   // One rating: the name, how the person went, and their answers as a sentence.
   // `current` is the set of ratings that are each person's newest year.
   function reviewItem(r, redraw, current) {
     const isIn = inCircle(r.user);
-    const why = r.role === 'organiser' ? ' Shown, not counted.' : !R.isValid(r) ? ' This rating has an answer the site does not know. Shown, not counted.' : !current.has(r) ? ' This person rated a later year. Shown, not counted.' : '';
+    const why = r.role === 'organiser' ? ' Shown, not counted.' : !R.isValid(r) ? '' : !current.has(r) ? ' This person rated a later year. Shown, not counted.' : '';
     const canAdd = Boolean(cleanUser(r.user));
     const tips = [R.tipSentence('go_if', r.go_if), R.tipSentence('skip_if', r.skip_if)].filter(Boolean).join(' ');
     return h(
@@ -288,14 +288,6 @@
     const error = h('p', { class: 'form-error', role: 'alert' });
     const done = h('p', { class: 'form-done', role: 'status' });
 
-    // The weakest part cannot be the best part. The form greys out that answer.
-    function greyOut() {
-      const best = new FormData(form).get('best');
-      for (const input of form.querySelectorAll('input[name="weakest"]')) {
-        input.disabled = input.value === best;
-        if (input.disabled) input.checked = false;
-      }
-    }
     const textLine = (key, placeholder) =>
       h('label', {}, `${R.TEXT_FIELDS[key].label} (optional)`, h('input', { type: 'text', name: key, maxlength: R.MAX_LINE, placeholder, autocomplete: 'off' }));
 
@@ -305,7 +297,6 @@
         class: 'rate-form',
         onsubmit: (e) => {
           e.preventDefault();
-          greyOut(); // A browser can restore the answers with no change event. Check again here.
           const d = new FormData(form);
           done.replaceChildren();
           const missing = R.FIELD_ORDER.filter((key) => !d.get(key));
@@ -333,9 +324,10 @@
       h('p', { class: 'form-note' }, 'You rate with your GitHub account, so your name shows next to your rating. Answer the 6 questions, then press the green button on the GitHub page that opens.'),
       h('label', { class: 'year' }, 'Year you attended', h('select', { name: 'year' }, years.map((y) => h('option', { value: y }, String(y))))),
       question('plan'),
-      question('best', () => greyOut()),
-      question('weakest'),
-      question('let_down'),
+      h('p', { class: 'form-note' }, 'The next 3 questions are about the 3 parts of the conference. Say what each part was for you.'),
+      question('content'),
+      question('networking'),
+      question('social'),
       question('role'),
       question('venue'),
       h('fieldset', { class: 'question' }, h('legend', {}, 'Go if / Skip if'), h('p', { class: 'help' }, R.TEXT_HELP), textLine('go_if', 'want to meet vendors'), textLine('skip_if', 'want to learn')),
@@ -373,9 +365,8 @@
         h('h2', {}, R.headline(r)),
         early ? null : h('p', { class: 'groups' }, R.groupsLine(r)),
         blunt ? h('p', { class: 'blunt' }, blunt) : null,
-        early ? null : h('div', { class: 'charts' }, countChart('Best at', R.bestLine(r), r.best, r.counted), countChart('Weakest part', R.weakestLine(r), r.weakest, r.counted)),
-        early ? null : h('p', { class: 'fact-line' }, R.letDownLine(r)),
-        venue ? h('p', { class: 'fact-line' }, venue) : null,
+        early ? null : h('div', { class: 'charts' }, R.PARTS.map((part) => countChart(part.label, R.partLine(r, part.code), r.parts[part.code], r.counted)), countChart(R.FIELDS.venue.label, venue, r.venue, r.counted)),
+        early && venue ? h('p', { class: 'fact-line' }, venue) : null,
         groups.length ? h('div', { class: 'split' }, groups.map((text) => h('p', {}, text))) : null,
         early && note ? h('p', { class: 'fact-line' }, note) : null,
         !early && organisers ? h('p', { class: 'fact-line' }, `${organisers} more ${organisers === 1 ? 'rating is' : 'ratings are'} from an organiser or volunteer. We show ${organisers === 1 ? 'it' : 'them'} below and do not count ${organisers === 1 ? 'it' : 'them'}.`) : null,
@@ -606,7 +597,7 @@
         h('h2', {}, 'The 6 questions'),
         h('p', {}, 'There are no stars and no scores from 1 to 5. Scores bunch at the top, so every conference ends near 4.2. You pick an answer in words.'),
         h('ol', {}, R.FIELD_ORDER.map((key) => h('li', {}, h('strong', {}, R.FIELDS[key].label), h('br'), R.FIELDS[key].options.map((o) => `"${o.label}"`).join(', ')))),
-        h('p', {}, 'The weakest part must be different from the best part. You can also add two short lines: "Go if you..." and "Skip if you...".'),
+        h('p', {}, 'Questions 2, 3 and 4 ask about the 3 parts of a conference, one part at a time. You can also add two short lines: "Go if you..." and "Skip if you...".'),
         h('h2', {}, 'How we show the result'),
         h('p', {}, 'We show counts, for example "14 of 16 plan to attend the next one". We never show an average. A percentage hides how few people rated, so we do not show one.'),
         h('p', {}, 'We show the answer of attendees apart from the answer of speakers and sponsors. A rating from an organiser or volunteer is shown. It is not in these counts and it does not change the order of a list. When one person rates the same conference for more than one year, we count the newest year only.'),
@@ -694,7 +685,7 @@ loadRatings(),
       state.ratings = ratings.conferences || {};
       // A file with no counts gets them worked out here, from its list of ratings.
       for (const [slug, r] of Object.entries(state.ratings)) {
-        if (typeof r.counted !== 'number' || typeof r.older !== 'number') state.ratings[slug] = { ...R.summarise(r.ratings || []), ratings: r.ratings || [] };
+        if (typeof r.counted !== 'number' || typeof r.older !== 'number' || !r.parts) state.ratings[slug] = { ...R.summarise(r.ratings || []), ratings: r.ratings || [] };
       }
       state.circle = loadCircle();
       const sources = (state.meta.sources || []).filter((s) => s.name && isHttps(s.url));
