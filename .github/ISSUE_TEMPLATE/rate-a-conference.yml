@@ -8,6 +8,7 @@ body:
       value: |
         Check your answers, then press the green **Create** button. A robot saves your rating and closes this issue.
         Your GitHub name shows next to your rating on the site.
+        Each answer must be one of the answers listed under its question. Capital letters and spaces do not matter.
   - type: input
     id: conference
     attributes:
@@ -23,46 +24,60 @@ body:
     validations:
       required: true
   - type: input
+    id: plan
+    attributes:
+      label: Are you planning to attend the next one?
+      description: 'Your own plan, not a recommendation for other people. Type one of: "No, once was enough", "Yes, I plan to attend", "Yes, I would not miss it".'
+      placeholder: "Yes, I plan to attend"
+    validations:
+      required: true
+  - type: input
+    id: best
+    attributes:
+      label: What was it best at?
+      description: 'Pick one. Content is the sessions. Networking is the people you met and the hallway chats. Social is the parties and the fun. Type one of: Content, Networking, Social.'
+      placeholder: "Content"
+    validations:
+      required: true
+  - type: input
+    id: weakest
+    attributes:
+      label: What was the weakest part?
+      description: 'Pick one. Every conference has a weakest part, even a great one. Pick Social if there was no social event. Type one of: Content, Networking, Social. It must be different from your answer to "What was it best at?".'
+      placeholder: "Social"
+    validations:
+      required: true
+  - type: input
+    id: let_down
+    attributes:
+      label: Did the weakest part let the event down?
+      description: 'Be blunt. This is the answer other people need most. Type one of: "No, it was still good", "Yes, it let the event down".'
+      placeholder: "No, it was still good"
+    validations:
+      required: true
+  - type: input
     id: role
     attributes:
-      label: Your role
-      description: Attendee, Speaker, Sponsor or exhibitor, or Organiser or volunteer.
+      label: I went as
+      description: 'We show attendee answers apart from speaker and sponsor answers. Type one of: Attendee, Speaker, Sponsor or exhibitor, Organiser or volunteer.'
       placeholder: "Attendee"
     validations:
       required: true
   - type: input
-    id: overall
+    id: venue
     attributes:
-      label: Overall rating
-      description: A number from 1 (poor) to 5 (unmissable).
-      placeholder: "4"
+      label: Venue and location
+      description: 'The venue and what is around it. Was it easy to get to? Was there anything to do nearby? Type one of: "A reason to go", "Made no difference", "A reason not to go".'
+      placeholder: "Made no difference"
     validations:
       required: true
   - type: input
-    id: content
+    id: go_if
     attributes:
-      label: Content quality
-      description: Optional. A number from 1 to 5.
-      placeholder: "4"
+      label: Go if you...
+      description: 'Optional. One line, 120 characters at most. Example: "want to meet vendors".'
   - type: input
-    id: networking
+    id: skip_if
     attributes:
-      label: Networking
-      description: Optional. A number from 1 to 5.
-      placeholder: "4"
-  - type: input
-    id: value
-    attributes:
-      label: Value for money
-      description: Optional. A number from 1 to 5.
-      placeholder: "4"
-  - type: input
-    id: best_for
-    attributes:
-      label: Who should attend
-      description: Optional. 200 characters at most.
-  - type: textarea
-    id: review
-    attributes:
-      label: Review
-      description: Optional. 1000 characters at most. What was good, what was not, and would you go again?
+      label: Skip if you...
+      description: 'Optional. One line, 120 characters at most. Example: "want to learn".'
