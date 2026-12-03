@@ -1,0 +1,68 @@
+name: Rate a conference
+description: Rate a data conference you went to. Start from the Rate button on the site so the form fills in for you.
+title: "Rating: "
+labels: ["rating"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check your answers, then press the green **Create** button. A robot saves your rating and closes this issue.
+        Your GitHub name shows next to your rating on the site.
+  - type: input
+    id: conference
+    attributes:
+      label: Conference
+      description: The short code for the conference. The site fills this in. Leave it as it is.
+    validations:
+      required: true
+  - type: input
+    id: year
+    attributes:
+      label: Year you attended
+      placeholder: "2026"
+    validations:
+      required: true
+  - type: input
+    id: role
+    attributes:
+      label: Your role
+      description: Attendee, Speaker, Sponsor or exhibitor, or Organiser or volunteer.
+      placeholder: "Attendee"
+    validations:
+      required: true
+  - type: input
+    id: overall
+    attributes:
+      label: Overall rating
+      description: A number from 1 (poor) to 5 (unmissable).
+      placeholder: "4"
+    validations:
+      required: true
+  - type: input
+    id: content
+    attributes:
+      label: Content quality
+      description: Optional. A number from 1 to 5.
+      placeholder: "4"
+  - type: input
+    id: networking
+    attributes:
+      label: Networking
+      description: Optional. A number from 1 to 5.
+      placeholder: "4"
+  - type: input
+    id: value
+    attributes:
+      label: Value for money
+      description: Optional. A number from 1 to 5.
+      placeholder: "4"
+  - type: input
+    id: best_for
+    attributes:
+      label: Who should attend
+      description: Optional. 200 characters at most.
+  - type: textarea
+    id: review
+    attributes:
+      label: Review
+      description: Optional. 1000 characters at most. What was good, what was not, and would you go again?
