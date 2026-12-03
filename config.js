@@ -1,6 +1,6 @@
 // Site settings. The repo is where ratings are sent (as GitHub issues) and stored.
 window.UC_CONFIG = {
-  repo: 'AgileDataGuides/untapped-conferences',
+  repo: 'AgileDataGuides/conflab',
   branch: 'main',
   issueTemplate: 'rate-a-conference.yml',
   // What each star count means. The site sends the number, the words are a hint.

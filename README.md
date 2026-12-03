@@ -1,4 +1,4 @@
-# Untapped Conferences
+# Conflab
 
 Ratings for data conferences, written by people who went. The goal: help someone else see which conference is worth attending.
 
