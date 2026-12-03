@@ -158,9 +158,9 @@ let c = summary().conferences[fresh];
 const before = JSON.stringify({ ...c, ratings: undefined, count: undefined, roles: undefined });
 check('the counts are right for 5 ratings', codes.every((x) => x === 0) && c.count === 5 && c.counted === 5 && c.attending === 4 && c.must === 1 && c.weight === 6
   && same(c.attendees, { count: 3, attending: 2 }) && same(c.insiders, { count: 2, attending: 2 })
-  && same(c.parts, { content: { go: 3, same: 1, avoid: 1 }, networking: { go: 1, same: 3, avoid: 1 }, social: { go: 1, same: 2, avoid: 2 } }) && c.avoid_any === 3
+  && same(c.parts, { networking: { go: 1, same: 3, avoid: 1 }, content: { go: 3, same: 1, avoid: 1 }, social: { go: 1, same: 2, avoid: 2 } }) && c.avoid_any === 3
   && same(c.venue, { go: 1, same: 3, avoid: 1 }) && same(c.roles, { attendee: 3, speaker: 1, sponsor: 1, organiser: 0 })
-  && same(c.attending_go, { content: 3, networking: 0, social: 1 }) && same(c.not_attending_avoid, { content: 1, networking: 0, social: 1 }), c);
+  && same(c.attending_go, { networking: 0, content: 3, social: 1 }) && same(c.not_attending_avoid, { networking: 0, content: 1, social: 1 }), c);
 
 const orgCode = send('the-organiser', { [Q.role]: 'Organiser or volunteer', [Q.plan]: 'Yes, I would not miss it', [Q.content]: 'A reason not to go', [Q.networking]: 'A reason not to go', [Q.social]: 'A reason to go', [Q.venue]: 'A reason to go' });
 c = summary().conferences[fresh];
@@ -215,7 +215,7 @@ let e = L.summarise(loved());
 check('example 1: the headline', L.headline(e) === '14 of 16 plan to attend the next one. 6 of them would not miss it.', L.headline(e));
 check('example 1: attendees apart from speakers and sponsors', L.groupsLine(e) === 'Attendees: 8 of 9. Speakers and sponsors: 6 of 7.', L.groupsLine(e));
 check('example 1: the blunt line', L.bluntLine(e) === 'Go for the content. Nothing let it down.', L.bluntLine(e));
-check('example 1: the counts for each part', same(partLines(e), ['Content: A reason to go 11. Made no difference 4. A reason not to go 1.', 'Networking: A reason to go 6. Made no difference 9. A reason not to go 1.', 'Social: A reason to go 2. Made no difference 12. A reason not to go 2.']) && e.avoid_any === 2, partLines(e));
+check('example 1: the counts for each part', same(partLines(e), ['Networking: A reason to go 6. Made no difference 9. A reason not to go 1.', 'Content: A reason to go 11. Made no difference 4. A reason not to go 1.', 'Social: A reason to go 2. Made no difference 12. A reason not to go 2.']) && e.avoid_any === 2, partLines(e));
 check('example 1: venue and location', L.venueLine(e) === 'Venue and location: A reason to go 5. Made no difference 9. A reason not to go 2.', L.venueLine(e));
 check('example 1: no split flag', !L.isSplit(e) && L.splitLines(e).length === 0);
 check('example 1: the rows for a chart keep the form order', same(L.answerRows(e.parts.networking), [{ label: 'A reason to go', n: 6 }, { label: 'Made no difference', n: 9 }, { label: 'A reason not to go', n: 1 }]));
@@ -225,19 +225,21 @@ e = L.summarise(split());
 check('example 2: the headline with the split flag', L.headline(e) === '9 of 18 plan to attend the next one. 3 of them would not miss it. Opinion is split.', L.headline(e));
 check('example 2: attendees apart from speakers and sponsors', L.groupsLine(e) === 'Attendees: 4 of 11. Speakers and sponsors: 5 of 7.', L.groupsLine(e));
 check('example 2: the blunt line', L.bluntLine(e) === 'Go for the networking. Skip the talks.', L.bluntLine(e));
-check('example 2: the counts for each part', same(partLines(e), ['Content: A reason to go 0. Made no difference 6. A reason not to go 12.', 'Networking: A reason to go 15. Made no difference 2. A reason not to go 1.', 'Social: A reason to go 3. Made no difference 15. A reason not to go 0.']), partLines(e));
+check('example 2: the counts for each part', same(partLines(e), ['Networking: A reason to go 15. Made no difference 2. A reason not to go 1.', 'Content: A reason to go 0. Made no difference 6. A reason not to go 12.', 'Social: A reason to go 3. Made no difference 15. A reason not to go 0.']), partLines(e));
 check('example 2: venue and location', L.venueLine(e) === 'Venue and location: A reason to go 4. Made no difference 11. A reason not to go 3.', L.venueLine(e));
 check('example 2: the two groups side by side', same(L.splitLines(e), ['Who plans to attend the next one: 9 people. All 9 said Networking was a reason to go.', 'Who does not: 9 people. 8 of them said Content was a reason not to go.']), L.splitLines(e));
+const tie = L.splitLines(sum(mk(5, { networking: 'go' }), mk(5, { plan: 'no', content: 'avoid', networking: 'avoid' })));
+check('split: a tie between two parts names the first part in form order', same(tie, ['Who plans to attend the next one: 5 people. All 5 said Networking was a reason to go.', 'Who does not: 5 people. All 5 said Networking was a reason not to go.']), tie);
 
 // Worked example 3: a conference with only 3 ratings.
 const three = early();
 e = L.summarise(three);
 check('example 3: the heading', L.headline(e) === 'Early ratings. 3 so far. Too few for a verdict.', L.headline(e));
 check('example 3: no blunt line', L.bluntLine(e) === '' && L.isEarly(e));
-check('example 3: each rating as a sentence', L.ratingSentence(three[0]) === 'plans to attend the next one. Content: made no difference. Networking: a reason to go. Social: made no difference.' && L.ratingSentence(three[2]) === 'plans to attend the next one. Content: made no difference. Networking: a reason to go. Social: a reason not to go.' && L.roleWord('speaker') === 'speaker', L.ratingSentence(three[0]));
+check('example 3: each rating as a sentence', L.ratingSentence(three[0]) === 'plans to attend the next one. Networking: a reason to go. Content: made no difference. Social: made no difference.' && L.ratingSentence(three[2]) === 'plans to attend the next one. Networking: a reason to go. Content: made no difference. Social: a reason not to go.' && L.roleWord('speaker') === 'speaker', L.ratingSentence(three[0]));
 check('example 3: a line shows only the picked answers, biggest first', L.venueLine(e) === 'Venue and location: Made no difference 2. A reason to go 1.' && L.partLine(e, 'content') === 'Content: Made no difference 2. A reason to go 1.' && L.partLine(e, 'social') === 'Social: Made no difference 2. A reason not to go 1.', [L.venueLine(e), L.partLine(e, 'content')]);
 check('example 3: who the raters were', L.earlyNote(e) === 'All 3 ratings are from speakers. No attendee has rated this one yet.', L.earlyNote(e));
-check('the other rating sentences', L.ratingSentence(mk(1, { plan: 'must', social: 'avoid' })[0]) === 'would not miss the next one. Content: a reason to go. Networking: made no difference. Social: a reason not to go.' && L.ratingSentence(mk(1, { plan: 'no' })[0]).startsWith('does not plan to attend the next one.'));
+check('the other rating sentences', L.ratingSentence(mk(1, { plan: 'must', social: 'avoid' })[0]) === 'would not miss the next one. Networking: made no difference. Content: a reason to go. Social: a reason not to go.' && L.ratingSentence(mk(1, { plan: 'no' })[0]).startsWith('does not plan to attend the next one.'));
 
 // A rating file changed by hand, or a file from the old form, must not stop the counting.
 const bad = [{ ...mk(1, {})[0], plan: '4' }, { ...mk(1, {})[0], social: 'best' }, { ...mk(1, {})[0], role: 'chair' }, { overall: 4 }, { role: 'attendee', plan: 'yes', best: 'content', weakest: 'social', let_down: 'no', venue: 'same' }, null];
@@ -283,7 +285,7 @@ check('the headline leaves out "would not miss it" when the count is 0', L.headl
 // "Go for X": at least half say part X was a reason to go.
 const goCase = (n) => L.bluntLine(sum(mk(n, { content: 'same', networking: 'go' }), mk(10 - n, { content: 'same' })));
 check('"Go for" needs half: 5 of 10 says it, 4 of 10 does not', goCase(5) === 'Go for the networking. Nothing let it down.' && goCase(4) === 'Nothing let it down.', [goCase(5), goCase(4)]);
-check('"Go for" names every part that reaches half', L.bluntLine(sum(mk(10, { networking: 'go' }))) === 'Go for the content and the networking. Nothing let it down.' && L.bluntLine(sum(mk(10, { networking: 'go', social: 'go' }))) === 'Go for the content, the networking and the social events. Nothing let it down.' && L.bluntLine(sum(mk(10, { content: 'avoid', networking: 'avoid', social: 'avoid' }))) === 'Skip the talks, the networking and the social events.' && L.bluntLine(sum(mk(10, { content: 'same', networking: 'avoid', social: 'avoid' }))) === 'Skip the networking and the social events.');
+check('"Go for" names every part that reaches half', L.bluntLine(sum(mk(10, { networking: 'go' }))) === 'Go for the networking and the content. Nothing let it down.' && L.bluntLine(sum(mk(10, { networking: 'go', social: 'go' }))) === 'Go for the networking, the content and the social events. Nothing let it down.' && L.bluntLine(sum(mk(10, { content: 'avoid', networking: 'avoid', social: 'avoid' }))) === 'Skip the networking, the talks and the social events.' && L.bluntLine(sum(mk(10, { content: 'same', networking: 'avoid', social: 'avoid' }))) === 'Skip the networking and the social events.');
 // "Skip the X": at least half say part X was a reason not to go.
 const skipCase = (n) => L.bluntLine(sum(mk(n, { content: 'avoid', networking: 'go' }), mk(10 - n, { content: 'same', networking: 'go' })));
 check('"Skip" needs half: 5 of 10 says it, 4 of 10 does not', skipCase(5) === 'Go for the networking. Skip the talks.' && skipCase(4) === 'Go for the networking. Nothing let it down.', [skipCase(5), skipCase(4)]);

@@ -19,7 +19,7 @@ export function loved() {
 }
 
 // Example 2: a conference that splits opinion. 18 ratings.
-// Each row: how the person went, the plan, then Content, Networking, Social.
+// Each row: how the person went, the plan, then Content, Networking, Social (the argument order of row(), not the form order).
 export function split() {
   const rows = [
     // The 9 who plan to attend. All 9 said Networking was a reason to go.

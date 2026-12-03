@@ -13,8 +13,8 @@
     { code: 'avoid', label: 'A reason not to go' },
   ];
   const PARTS = [
-    { code: 'content', label: 'Content' },
     { code: 'networking', label: 'Networking' },
+    { code: 'content', label: 'Content' },
     { code: 'social', label: 'Social' },
   ];
 
@@ -31,19 +31,24 @@
         { code: 'must', label: 'Yes, I would not miss it', weight: 3 },
       ],
     },
-    content: {
-      label: 'Content',
-      help: 'The sessions and the talks.',
-      options: VIEWS,
-    },
     networking: {
       label: 'Networking',
       help: 'The people you met and the hallway chats.',
       options: VIEWS,
     },
+    content: {
+      label: 'Content',
+      help: 'The sessions and the talks.',
+      options: VIEWS,
+    },
     social: {
       label: 'Social',
       help: 'The parties and the fun. Pick "Made no difference" if there was no social event.',
+      options: VIEWS,
+    },
+    venue: {
+      label: 'Venue and location',
+      help: 'The venue and what is around it. Is it a city worth visiting?',
       options: VIEWS,
     },
     role: {
@@ -56,20 +61,15 @@
         { code: 'organiser', label: 'Organiser or volunteer', one: 'organiser', many: 'organisers' },
       ],
     },
-    venue: {
-      label: 'Venue and location',
-      help: 'The venue and what is around it. Was it easy to get to? Was there anything to do nearby?',
-      options: VIEWS,
-    },
   };
-  const FIELD_ORDER = ['plan', 'content', 'networking', 'social', 'role', 'venue'];
+  const FIELD_ORDER = ['plan', 'networking', 'content', 'social', 'venue', 'role'];
 
   // The two optional text lines.
   const TEXT_FIELDS = {
     go_if: { label: 'Go if you...', lead: 'Go if you' },
     skip_if: { label: 'Skip if you...', lead: 'Skip if you' },
   };
-  const TEXT_HELP = 'One line each. Example: "Go if you want to meet vendors. Skip if you want to learn."';
+  const TEXT_HELP = 'One line each. Example: "Go if you want to meet other data people. Skip if you prefer small events."';
   const MAX_LINE = 120; // The most characters in a "Go if" or "Skip if" line.
 
   const MIN_FOR_VERDICT = 5; // Fewer counted ratings than this: "Early ratings", no blunt line.
@@ -202,8 +202,8 @@
   const people = (n) => (n === 1 ? 'person' : 'people');
   // Parts in order of count, biggest first. Ties keep the form order.
   const ranked = (counts) => PARTS.map((p) => ({ ...p, n: counts[p.code] })).sort((a, b) => b.n - a.n);
-  const GO_WORDS = { content: 'the content', networking: 'the networking', social: 'the social events' };
-  const SKIP_WORDS = { content: 'the talks', networking: 'the networking', social: 'the social events' };
+  const GO_WORDS = { networking: 'the networking', content: 'the content', social: 'the social events' };
+  const SKIP_WORDS = { networking: 'the networking', content: 'the talks', social: 'the social events' };
 
   // "Go for X" needs at least half of the counted ratings to say part X was a
   // reason to go, and at least half to plan to attend. A page must not say
