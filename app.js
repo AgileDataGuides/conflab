@@ -3,7 +3,8 @@
 (function () {
   'use strict';
 
-  const cfg = window.UC_CONFIG;
+  const cfg = window.CONFLAB_CONFIG;
+  const R = window.ConflabRating; // The questions, the counting and the page sentences (rating-logic.js).
   const app = document.getElementById('app');
   const state = {
     conferences: [],
@@ -40,7 +41,7 @@
 
   // ---------- your circle ----------
   // Your circle is the list of people whose opinion you trust. It is a list of
-  // GitHub names kept in this browser only (localStorage). It is never sent anywhere.
+  // GitHub names stored in this browser only (localStorage). Profile pictures load from GitHub.
 
   const CIRCLE_KEY = 'conflab.circle';
   const ME_KEY = 'conflab.me';
@@ -48,6 +49,7 @@
 
   // Takes "name", "@name" or a github.com profile link. Returns the name, or '' when it is not a GitHub name.
   function cleanUser(text) {
+    if (String(text || '').length > 100) return ''; // A very long link is not a name. It also keeps the check below fast.
     const name = String(text || '').trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/^@/, '').replace(/\/+$/, '');
     return /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(name) ? name : '';
   }
@@ -96,24 +98,14 @@
     return (r.ratings || []).filter((x) => names.has(lower(x.user)));
   }
   const circleLine = (n) => `${n} ${n === 1 ? 'person' : 'people'} in your circle rated this`;
-  const avatar = (user, size) => h('img', { class: 'avatar', src: `https://github.com/${encodeURIComponent(user)}.png?size=${size * 2}`, alt: '', loading: 'lazy', width: size, height: size });
+  const avatar = (user, size) => h('img', { class: 'avatar', src: `https://github.com/${encodeURIComponent(user)}.png?size=${size * 2}`, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', width: size, height: size });
 
-  function stars(value) {
-    const wrap = h('span', { class: 'stars', role: 'img', 'aria-label': value ? `${value.toFixed(1)} out of 5` : 'Not rated yet' });
-    const pct = value ? Math.max(0, Math.min(100, (value / 5) * 100)) : 0;
-    wrap.append(h('span', { class: 'stars-bg' }, '★★★★★'), h('span', { class: 'stars-fg', style: `width:${pct}%` }, '★★★★★'));
-    return wrap;
-  }
-
+  // The short result on a list card and at the top of a conference page.
+  // Counts and words only. No score and no stars.
   function ratingSummary(r) {
-    if (!r) return h('span', { class: 'rating none' }, stars(0), h('span', { class: 'rating-text' }, 'Not rated yet'));
-    return h(
-      'span',
-      { class: 'rating' },
-      stars(r.overall),
-      h('strong', {}, r.overall.toFixed(1)),
-      h('span', { class: 'rating-text' }, `${r.count} rating${r.count === 1 ? '' : 's'}`),
-    );
+    if (!r) return h('div', { class: 'rating none' }, 'Not rated yet');
+    const blunt = R.bluntLine(r);
+    return h('div', { class: 'rating' }, h('strong', {}, R.cardLine(r)), blunt ? h('span', { class: 'rating-blunt' }, blunt) : null);
   }
 
   // ---------- list view ----------
@@ -124,7 +116,7 @@
     const rows = state.conferences.filter((c) => {
       if (f.region && c.region !== f.region) return false;
       if (f.upcoming && !isUpcoming(c)) return false;
-      if (f.ratedOnly && !ratingFor(c.slug)) return false;
+      if (f.ratedOnly && !ratingFor(c.slug)?.counted) return false; // Counted ratings only.
       if (f.circleOnly && !circleRatings(c.slug).length) return false;
       if (q) {
         const hay = [c.name, c.event_name, c.location, c.region, c.organizer, c.category, ...(c.topics || [])].join(' ').toLowerCase();
@@ -136,9 +128,11 @@
     const sorters = {
       rating: (a, b) => {
         const ra = ratingFor(a.slug), rb = ratingFor(b.slug);
-        return (rb ? rb.overall : -1) - (ra ? ra.overall : -1) || (rb ? rb.count : 0) - (ra ? ra.count : 0) || byName(a, b);
+        // The order comes from the hidden weights. The number is never shown.
+        return R.sortScore(rb) - R.sortScore(ra) || (rb ? rb.counted : 0) - (ra ? ra.counted : 0) || byName(a, b);
       },
-      count: (a, b) => (ratingFor(b.slug)?.count || 0) - (ratingFor(a.slug)?.count || 0) || byName(a, b),
+      // Counted ratings only, so a rating from an organiser does not move a conference up.
+      count: (a, b) => (ratingFor(b.slug)?.counted || 0) - (ratingFor(a.slug)?.counted || 0) || byName(a, b),
       date: (a, b) => {
         const da = isUpcoming(a) ? a.event_start : '9999';
         const db = isUpcoming(b) ? b.event_start : '9999';
@@ -220,20 +214,28 @@
 
   // ---------- detail view ----------
 
-  function bar(label, value) {
+  // One row of a count chart: the label, a bar and the count.
+  function countBar(label, n, total) {
     return h(
       'div',
       { class: 'bar' },
       h('span', { class: 'bar-label' }, label),
-      h('span', { class: 'bar-track' }, h('span', { class: 'bar-fill', style: `width:${value ? (value / 5) * 100 : 0}%` })),
-      h('span', { class: 'bar-value' }, value ? value.toFixed(1) : 'No data'),
+      h('span', { class: 'bar-track' }, h('span', { class: 'bar-fill', style: `width:${total ? (n / total) * 100 : 0}%` })),
+      h('span', { class: 'bar-value' }, String(n)),
     );
   }
+  // `line` is the same counts as one sentence, for a screen reader.
+  function countChart(title, line, counts, total) {
+    return h('div', { class: 'chart', role: 'group', 'aria-label': line }, h('h3', {}, title), R.ranked(counts).map((p) => countBar(p.label, p.n, total)));
+  }
 
-  function reviewItem(r, redraw) {
+  // One rating: the name, how the person went, and their answers as a sentence.
+  // `current` is the set of ratings that are each person's newest year.
+  function reviewItem(r, redraw, current) {
     const isIn = inCircle(r.user);
+    const why = r.role === 'organiser' ? ' Shown, not counted.' : !current.has(r) ? ' This person rated a later year. Shown, not counted.' : '';
     const canAdd = Boolean(cleanUser(r.user));
-    const scores = [['Content', r.content], ['Networking', r.networking], ['Value', r.value]].filter(([, v]) => v);
+    const tips = [R.tipSentence('go_if', r.go_if), R.tipSentence('skip_if', r.skip_if)].filter(Boolean).join(' ');
     return h(
       'li',
       { class: 'review' },
@@ -241,9 +243,15 @@
         'div',
         { class: 'review-head' },
         avatar(r.user, 32),
-        h('div', {}, h('a', { href: `https://github.com/${encodeURIComponent(r.user)}`, rel: 'noopener nofollow' }, r.user), h('span', { class: 'review-meta' }, ` · ${r.role} · went in ${r.year}`)),
-        h('span', { class: 'review-score' }, stars(r.overall), h('strong', {}, String(r.overall))),
+        h(
+          'p',
+          { class: 'review-answer' },
+          h('a', { href: `https://github.com/${encodeURIComponent(r.user)}`, rel: 'noopener nofollow' }, r.user),
+          ` (${R.roleWord(r.role)}): ${R.ratingSentence(r)}`,
+        ),
       ),
+      h('p', { class: 'review-meta' }, `Went in ${r.year}. ${R.FIELDS.venue.label}: ${R.labelOf('venue', r.venue)}.`, why),
+      tips ? h('p', { class: 'review-tips' }, tips) : null,
       canAdd
         ? h(
             'button',
@@ -257,31 +265,39 @@
             isIn ? 'In your circle ✓' : 'Add to your circle',
           )
         : null,
-      scores.length ? h('p', { class: 'review-scores' }, scores.map(([k, v]) => `${k} ${v}/5`).join(' · ')) : null,
-      r.best_for ? h('p', { class: 'review-best' }, h('strong', {}, 'Who should attend: '), r.best_for) : null,
-      r.review ? h('p', { class: 'review-text' }, r.review) : null,
     );
   }
 
-  function starPicker(name, required) {
-    const input = h('input', { type: 'hidden', name, value: '' });
-    const buttons = [1, 2, 3, 4, 5].map((n) =>
-      h('button', { type: 'button', class: 'star-btn', 'aria-label': `${n} out of 5`, onclick: () => set(input.value === String(n) && !required ? 0 : n) }, '★'),
+  // One tap question: a row of answers. Each answer is a radio button drawn as a button.
+  function question(key, onchange) {
+    const field = R.FIELDS[key];
+    return h(
+      'fieldset',
+      { class: 'question' },
+      h('legend', {}, field.label),
+      h('p', { class: 'help' }, field.help),
+      h('div', { class: 'options' }, field.options.map((o) => h('label', { class: 'option' }, h('input', { type: 'radio', name: key, value: o.code, onchange }), h('span', {}, o.label)))),
     );
-    const hint = h('span', { class: 'star-hint' }, required ? 'Pick 1 to 5' : 'Optional');
-    function set(n) {
-      input.value = n ? String(n) : '';
-      buttons.forEach((b, i) => b.classList.toggle('on', i < n));
-      hint.textContent = n ? cfg.scoreWords[n] : required ? 'Pick 1 to 5' : 'Optional';
-    }
-    return h('span', { class: 'star-picker' }, input, buttons, hint);
   }
 
+  // The rating form. It shows no result while a person rates.
   function rateForm(c) {
     const thisYear = new Date().getUTCFullYear(); // UTC, the same as the robot's check
     const years = [];
     for (let y = thisYear; y >= cfg.firstRatingYear; y--) years.push(y);
     const error = h('p', { class: 'form-error', role: 'alert' });
+    const done = h('p', { class: 'form-done', role: 'status' });
+
+    // The weakest part cannot be the best part. The form greys out that answer.
+    function greyOut() {
+      const best = new FormData(form).get('best');
+      for (const input of form.querySelectorAll('input[name="weakest"]')) {
+        input.disabled = input.value === best;
+        if (input.disabled) input.checked = false;
+      }
+    }
+    const textLine = (key, placeholder) =>
+      h('label', {}, `${R.TEXT_FIELDS[key].label} (optional)`, h('input', { type: 'text', name: key, maxlength: R.MAX_LINE, placeholder, autocomplete: 'off' }));
 
     const form = h(
       'form',
@@ -289,34 +305,43 @@
         class: 'rate-form',
         onsubmit: (e) => {
           e.preventDefault();
+          greyOut(); // A browser can restore the answers with no change event. Check again here.
           const d = new FormData(form);
-          if (!d.get('overall')) {
-            error.textContent = 'Pick an overall rating from 1 to 5 first.';
+          done.replaceChildren();
+          const missing = R.FIELD_ORDER.filter((key) => !d.get(key));
+          if (missing.length) {
+            error.textContent = `Answer every question first. Still to answer: ${missing.map((key) => `"${R.FIELDS[key].label}"`).join(', ')}.`;
             return;
           }
           error.textContent = '';
-          const p = new URLSearchParams({ template: cfg.issueTemplate, title: `Rating: ${c.name} (${d.get('year')})`, conference: c.slug, year: d.get('year'), role: d.get('role') });
-          for (const key of ['overall', 'content', 'networking', 'value']) {
-            if (d.get(key)) p.set(key, d.get(key));
+          // The site sends the answer words, so the person can check them on GitHub.
+          const p = new URLSearchParams({ template: cfg.issueTemplate, title: `Rating: ${c.name} (${d.get('year')})`, conference: c.slug, year: d.get('year') });
+          for (const key of R.FIELD_ORDER) p.set(key, R.labelOf(key, d.get(key)));
+          for (const key of Object.keys(R.TEXT_FIELDS)) {
+            if (d.get(key).trim()) p.set(key, d.get(key).trim());
           }
-          if (d.get('best_for').trim()) p.set('best_for', d.get('best_for').trim());
-          if (d.get('review').trim()) p.set('review', d.get('review').trim());
-          window.open(`https://github.com/${cfg.repo}/issues/new?${p}`, '_blank', 'noopener');
+          const url = `https://github.com/${cfg.repo}/issues/new?${p}`;
+          window.open(url, '_blank', 'noopener');
+          // The page cannot tell if the browser blocked the new tab, so it also gives the link.
+          done.replaceChildren(
+            'GitHub opens in a new tab. Press the green "Create" button there. Your rating shows on the site within a few minutes. No new tab? ',
+            h('a', { href: url, target: '_blank', rel: 'noopener' }, 'Open the GitHub page'),
+            '.',
+          );
         },
       },
-      h('h2', {}, 'Rate this conference'),
-      h('p', { class: 'form-note' }, 'You rate with your GitHub account, so your name shows next to your rating. Fill this in, then press the green button on the GitHub page that opens.'),
-      h('div', { class: 'form-row' }, h('label', {}, 'Year you attended', h('select', { name: 'year' }, years.map((y) => h('option', { value: y }, String(y))))), h('label', {}, 'Your role', h('select', { name: 'role' }, cfg.roles.map((r) => h('option', { value: r }, r))))),
-      h('div', { class: 'form-stars' },
-        h('div', {}, h('span', { class: 'form-label' }, 'Overall'), starPicker('overall', true)),
-        h('div', {}, h('span', { class: 'form-label' }, 'Content quality'), starPicker('content', false)),
-        h('div', {}, h('span', { class: 'form-label' }, 'Networking'), starPicker('networking', false)),
-        h('div', {}, h('span', { class: 'form-label' }, 'Value for money'), starPicker('value', false)),
-      ),
-      h('label', {}, 'Who should attend (optional)', h('input', { type: 'text', name: 'best_for', maxlength: 200, placeholder: 'For example: analytics engineers in their first 3 years' })),
-      h('label', {}, 'Review (optional)', h('textarea', { name: 'review', maxlength: 1000, rows: 4, placeholder: 'What was good, what was not, and would you go again?' })),
+      h('p', { class: 'form-note' }, 'You rate with your GitHub account, so your name shows next to your rating. Answer the 6 questions, then press the green button on the GitHub page that opens.'),
+      h('label', { class: 'year' }, 'Year you attended', h('select', { name: 'year' }, years.map((y) => h('option', { value: y }, String(y))))),
+      question('plan'),
+      question('best', () => greyOut()),
+      question('weakest'),
+      question('let_down'),
+      question('role'),
+      question('venue'),
+      h('fieldset', { class: 'question' }, h('legend', {}, 'Go if / Skip if'), h('p', { class: 'help' }, R.TEXT_HELP), textLine('go_if', 'want to meet vendors'), textLine('skip_if', 'want to learn')),
       error,
       h('button', { type: 'submit', class: 'primary' }, 'Continue on GitHub'),
+      done,
     );
     return form;
   }
@@ -336,15 +361,33 @@
       const rows = from === 'circle' ? mine : [...mine, ...r.ratings.filter((x) => !mine.includes(x))];
       const tab = (value, label) =>
         h('button', { type: 'button', class: 'seg', 'aria-pressed': String(from === value), onclick: () => { state.filters.from = value; draw(); } }, label);
-      section.replaceChildren(
-        h('h2', {}, `What ${r.count} ${r.count === 1 ? 'person' : 'people'} said`),
-        h('div', { class: 'bars' }, bar('Overall', r.overall), bar('Content', r.content), bar('Networking', r.networking), bar('Value', r.value)),
+      const early = R.isEarly(r);
+      const blunt = R.bluntLine(r);
+      const groups = R.splitLines(r);
+      const note = R.earlyNote(r);
+      const venue = R.venueLine(r);
+      const organisers = r.roles.organiser;
+      const current = R.currentRatings(r.ratings);
+      // replaceChildren draws a null as the word "null", so the empty rows are dropped first.
+      section.replaceChildren(...[
+        h('h2', {}, R.headline(r)),
+        early ? null : h('p', { class: 'groups' }, R.groupsLine(r)),
+        blunt ? h('p', { class: 'blunt' }, blunt) : null,
+        early ? null : h('div', { class: 'charts' }, countChart('Best at', R.bestLine(r), r.best, r.counted), countChart('Weakest part', R.weakestLine(r), r.weakest, r.counted)),
+        early ? null : h('p', { class: 'fact-line' }, R.letDownLine(r)),
+        venue ? h('p', { class: 'fact-line' }, venue) : null,
+        groups.length ? h('div', { class: 'split' }, groups.map((text) => h('p', {}, text))) : null,
+        early && note ? h('p', { class: 'fact-line' }, note) : null,
+        !early && organisers ? h('p', { class: 'fact-line' }, `${organisers} more ${organisers === 1 ? 'rating is' : 'ratings are'} from an organiser or volunteer. We show ${organisers === 1 ? 'it' : 'them'} below and do not count ${organisers === 1 ? 'it' : 'them'}.`) : null,
+        !early && r.older ? h('p', { class: 'fact-line' }, `${r.older} older ${r.older === 1 ? 'rating is' : 'ratings are'} from a person who rated a later year. We show ${r.older === 1 ? 'it' : 'them'} below and do not count ${r.older === 1 ? 'it' : 'them'}.`) : null,
+        early ? h('p', { class: 'fact-line' }, 'Were you there? ', h('a', { href: `#/rate/${slug}` }, 'Add your rating'), '.') : null,
+        h('h3', { class: 'list-title' }, `${r.count === 1 ? 'The 1 rating' : `All ${r.count} ratings`}`),
         mine.length ? h('p', { class: 'circle-line' }, circleLine(mine.length)) : null,
         h('div', { class: 'seg-group', role: 'group', 'aria-label': 'Show ratings from' }, h('span', {}, 'Show ratings from:'), tab('everyone', 'Everyone'), tab('circle', 'My circle')),
         rows.length
-          ? h('ul', { class: 'review-list' }, rows.map((x) => reviewItem(x, draw)))
+          ? h('ul', { class: 'review-list' }, rows.map((x) => reviewItem(x, draw, current)))
           : h('p', { class: 'circle-empty' }, 'No one in your circle rated this yet. ', h('a', { href: '#/circle' }, 'Invite someone whose opinion you trust'), '.'),
-      );
+      ].filter(Boolean));
     }
     draw();
     return section;
@@ -390,8 +433,30 @@
         'div',
         { class: 'detail-body' },
         reviewsSection(slug),
-        rateForm(c),
+        h(
+          'aside',
+          { class: 'rate-cta' },
+          h('h2', {}, 'Were you there?'),
+          h('p', {}, 'Rate it in 6 taps. Your answers help the next person choose.'),
+          h('a', { class: 'primary', href: `#/rate/${c.slug}` }, 'Rate this conference'),
+        ),
       ),
+    );
+    window.scrollTo(0, 0);
+  }
+
+  // The rating page. It shows the form and no result. The conference page, which
+  // holds the button to here, does show the result.
+  function renderRate(slug) {
+    const c = state.conferences.find((x) => x.slug === slug);
+    if (!c) {
+      app.replaceChildren(h('p', { class: 'empty' }, 'That conference is not in the list. ', h('a', { href: '#/' }, 'Back to all conferences')));
+      return;
+    }
+    document.title = `Rate ${c.name} · Conflab`;
+    app.replaceChildren(
+      h('p', { class: 'back' }, h('a', { href: `#/c/${c.slug}` }, `← Back to ${c.name}`)),
+      h('section', { class: 'rate-page' }, h('h1', {}, `Rate ${c.name}`), rateForm(c)),
     );
     window.scrollTo(0, 0);
   }
@@ -405,8 +470,10 @@
     const nameInput = h('input', { type: 'text', name: 'user', placeholder: 'GitHub name, for example octocat', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'GitHub name' });
 
     // How many conferences each person rated, so you can see who has ratings to read.
-    const rated = {};
-    for (const r of Object.values(state.ratings)) for (const x of r.ratings || []) rated[lower(x.user)] = (rated[lower(x.user)] || 0) + 1;
+    // No prototype, so a GitHub name such as "constructor" is a plain key.
+    // One person can rate a conference for more than one year. Count each conference once.
+    const rated = Object.create(null);
+    for (const r of Object.values(state.ratings)) for (const user of new Set((r.ratings || []).map((x) => lower(x.user)))) rated[user] = (rated[user] || 0) + 1;
 
     function draw() {
       if (!state.circle.length) {
@@ -479,7 +546,7 @@
         { class: 'prose circle-page' },
         h('h1', {}, 'Your circle'),
         h('p', {}, 'The people whose conference opinions you trust. You see their ratings first.'),
-        h('p', { class: 'form-note' }, 'Your circle stays in this browser. No one else can see it, and the people in it do not need to accept.'),
+        h('p', { class: 'form-note' }, 'Your circle is stored in this browser only, and profile pictures load from GitHub. The people in it do not need to accept.'),
         addForm,
         error,
         list,
@@ -532,13 +599,23 @@
         'section',
         { class: 'prose' },
         h('h1', {}, 'How it works'),
-        h('p', {}, 'This app has one job. It helps you choose a data conference by showing you what people who went thought of it.'),
+        h('p', {}, 'This app has one job. It helps you choose a data conference by showing you what the people who went say about it.'),
         h('h2', {}, 'How to rate'),
-        h('ol', {}, h('li', {}, 'Open a conference and fill in the rating form.'), h('li', {}, 'Press "Continue on GitHub". GitHub opens with your answers filled in.'), h('li', {}, 'Sign in to GitHub if it asks, then press the green "Create" button.'), h('li', {}, 'A robot checks your rating and adds it to the site within a few minutes.')),
+        h('ol', {}, h('li', {}, 'Open a conference and press "Rate this conference".'), h('li', {}, 'Answer the 6 questions. Each one is one tap.'), h('li', {}, 'Press "Continue on GitHub". GitHub opens with your answers filled in.'), h('li', {}, 'Sign in to GitHub if it asks, then press the green "Create" button.'), h('li', {}, 'A robot checks your rating and adds it to the site within a few minutes.')),
+        h('h2', {}, 'The 6 questions'),
+        h('p', {}, 'There are no stars and no scores from 1 to 5. Scores bunch at the top, so every conference ends near 4.2. You pick an answer in words.'),
+        h('ol', {}, R.FIELD_ORDER.map((key) => h('li', {}, h('strong', {}, R.FIELDS[key].label), h('br'), R.FIELDS[key].options.map((o) => `"${o.label}"`).join(', ')))),
+        h('p', {}, 'The weakest part must be different from the best part. You can also add two short lines: "Go if you..." and "Skip if you...".'),
+        h('h2', {}, 'How we show the result'),
+        h('p', {}, 'We show counts, for example "14 of 16 plan to attend the next one". We never show an average. A percentage hides how few people rated, so we do not show one.'),
+        h('p', {}, 'We show the answer of attendees apart from the answer of speakers and sponsors. A rating from an organiser or volunteer is shown. It is not in these counts and it does not change the order of a list. When one person rates the same conference for more than one year, we count the newest year only.'),
+        h('p', {}, `The app writes one blunt line from the counts, for example "Go for the networking. Skip the talks." A conference with fewer than ${R.MIN_FOR_VERDICT} ratings gets no blunt line. It shows "Early ratings" and each rating with the name of the person.`),
+        h('p', {}, `"Opinion is split" shows when ${R.MIN_FOR_SPLIT} or more people rated and about half of them plan to attend the next one.`),
+        h('p', {}, 'The rating form does not show the result while you rate.'),
         h('h2', {}, 'Why GitHub'),
         h('p', {}, 'A rating means more when a real person stands behind it. GitHub gives each rating a name without this app running a login system or a database. You can rate a conference once per year you attended. If you rate the same year again, your new rating replaces the old one.'),
         h('h2', {}, 'Your circle'),
-        h('p', {}, 'A rating means more when you know the taste of the person who gave it. Add the people whose opinion you trust to ', h('a', { href: '#/circle' }, 'your circle'), '. You then see their ratings first. Your circle stays in your browser. It is not stored on GitHub, and the people in it do not need to accept.'),
+        h('p', {}, 'A rating means more when you know the taste of the person who gave it. Add the people whose opinion you trust to ', h('a', { href: '#/circle' }, 'your circle'), '. You then see their ratings first. Your circle is stored in your browser only, and profile pictures load from GitHub. The people in it do not need to accept.'),
         h('h2', {}, 'Where the data lives'),
         h('p', {}, 'Every rating is a small file in a public GitHub repo. Anyone can read it, check it or reuse it. ', h('a', { href: repoUrl }, 'See the repo'), '.'),
         h('h2', {}, 'A conference is missing'),
@@ -561,6 +638,15 @@
         // A broken link. renderDetail shows the "not in the list" message.
       }
       renderDetail(slug);
+    }
+    else if (hash.startsWith('rate/')) {
+      let slug = '';
+      try {
+        slug = decodeURIComponent(hash.slice(5));
+      } catch {
+        // A broken link. renderRate shows the "not in the list" message.
+      }
+      renderRate(slug);
     }
     else if (hash === 'about') renderAbout();
     else if (hash === 'circle') renderCircle();
@@ -604,6 +690,10 @@ loadRatings(),
       state.conferences = confs.conferences;
       state.meta = confs.meta || {};
       state.ratings = ratings.conferences || {};
+      // A file with no counts gets them worked out here, from its list of ratings.
+      for (const [slug, r] of Object.entries(state.ratings)) {
+        if (typeof r.counted !== 'number' || typeof r.older !== 'number') state.ratings[slug] = { ...R.summarise(r.ratings || []), ratings: r.ratings || [] };
+      }
       state.circle = loadCircle();
       const sources = (state.meta.sources || []).filter((s) => s.name && isHttps(s.url));
       if (sources.length) {

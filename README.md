@@ -9,6 +9,7 @@ There is no server and no database. The whole app is this repo.
 | Part | What it is |
 |---|---|
 | The site | Static files (`index.html`, `app.js`, `style.css`) served by GitHub Pages |
+| The rating rules | `rating-logic.js`. The questions, the answer words, the counting and the sentences a conference page shows. The site and the GitHub Action both use this one file |
 | The conference list | `data/conferences.json`, built from two public lists (see Data) |
 | A rating | One GitHub issue, opened by the person who rates. Their GitHub account is their identity |
 | The robot | A GitHub Action (`.github/workflows/ingest-rating.yml`) that checks each rating issue, saves it as a file, and closes the issue |
@@ -18,13 +19,50 @@ There is no server and no database. The whole app is this repo.
 
 ### The rating flow
 
-1. A person opens a conference on the site and fills in the rating form.
+1. A person opens a conference on the site, presses **Rate this conference** and answers the 6 questions on the site's rating page.
 2. The site opens a GitHub issue form with the answers filled in.
 3. The person signs in to GitHub and presses **Create**.
 4. The robot checks the rating. It saves a good one and replies with the reason for a bad one.
 5. The site shows the rating a few minutes later.
 
 One person gets one rating per conference per year attended. A second rating for the same year replaces the first.
+
+### The rating form
+
+There are no stars and no scores from 1 to 5. Scores bunch at the top, so every conference ends near 4.2. A person picks an answer in words. Questions 1 to 6 are required. Row 7 is two optional text lines.
+
+| # | Question | Answers | Stored as |
+|---|---|---|---|
+| 1 | Are you planning to attend the next one? | No, once was enough. Yes, I plan to attend. Yes, I would not miss it | `plan`: `no`, `yes`, `must` |
+| 2 | What was it best at? | Content, Networking, Social | `best`: `content`, `networking`, `social` |
+| 3 | What was the weakest part? | Content, Networking, Social | `weakest`: same codes. It must differ from `best` |
+| 4 | Did the weakest part let the event down? | No, it was still good. Yes, it let the event down | `let_down`: `no`, `yes` |
+| 5 | I went as | Attendee, Speaker, Sponsor or exhibitor, Organiser or volunteer | `role`: `attendee`, `speaker`, `sponsor`, `organiser` |
+| 6 | Venue and location | A reason to go. Made no difference. A reason not to go | `venue`: `go`, `same`, `avoid` |
+| 7 | Go if you... and Skip if you... | Two optional text lines, 120 characters each | `go_if`, `skip_if` |
+
+There are two forms. The **site's rating page** is where a person taps the answers. The **GitHub issue form** is the page GitHub opens next, with the answers filled in.
+
+The site's rating page also asks for the year attended, from 2019 to the current year. The site's rating page is a separate page from the conference page. It shows no result while a person rates. The conference page, which holds the button, does show the result.
+
+The site sends the answer words to the GitHub issue form. The robot accepts the answer words or the short code from the "Stored as" column. It ignores capital letters, spaces and punctuation. It rejects any other answer, a missing answer, a rating where the best part and the weakest part match, and a year before 2019 or after the current year.
+
+### How a conference page shows the result
+
+A **counted rating** is the newest rating of a person for a conference, when it is not from an organiser or volunteer. A person can rate the same conference for more than one year. Only the rating for the newest year counts. Every number below uses counted ratings only. A rating that is not counted still adds 1 to the total of ratings on the home page and to the length of the list of ratings. A **part** is one of Content, Networking and Social. A person **plans to attend** when the answer to question 1 is "Yes, I plan to attend" or "Yes, I would not miss it".
+
+| Rule | Detail |
+|---|---|
+| Counts only | "14 of 16 plan to attend the next one. 6 of them would not miss it." No average and no percentage |
+| By how people went | Two groups: attendees, and speakers and sponsors together. Each group shows how many of its people plan to attend: "Attendees: 8 of 9. Speakers and sponsors: 6 of 7." |
+| Organisers | A rating from an organiser or volunteer is in the list of ratings. It is left out of every count on the page and of the sort orders |
+| More than one year | A person who rates the same conference for 3 years has 3 ratings in the list. The rating for the newest year is counted. The older ratings show with the note "This person rated a later year. Shown, not counted." So one account cannot add 7 counted ratings to one conference |
+| No counted ratings | A conference with ratings from organisers only shows "No counted ratings yet." It sorts with the conferences that have no rating. The "Rated only" filter leaves it out |
+| The blunt line | The app writes it from the counts. "Go for X" needs at least half of the counted ratings to pick part X as best, and at least half to plan to attend. "Skip the X" needs at least half to pick part X as weakest, and at least half of those to say it let the event down. With no "Skip", the line ends "Nothing let it down.", but only when fewer than half said a part let the event down. With no "Go for", the line has no "Go for" sentence. When no sentence applies, the page shows no blunt line. When two parts each reach half, the line names both |
+| Fewer than 5 counted ratings | The heading is "Early ratings". The page shows the list of ratings and the venue counts. It shows no blunt line, no group counts and no charts. The list of ratings, with each rater's name, shows at every size |
+| Opinion is split | Shows with 10 or more counted ratings when 40% to 60% plan to attend. Exactly 40% and exactly 60% count as split. The page then adds two sentences side by side. One gives the number of people who plan to attend and the part most of them picked as best. The other gives the number who do not and the part most of them said let the event down |
+| Sort by "Best rated" | Hidden weights: No 0, Yes 1, Would not miss it 3. Conferences with 5 or more counted ratings come first, in order of the average weight per counted rating. Conferences with 1 to 4 come next, in order of the low end of the Wilson interval (the lowest share of people who plan to attend that still fits so few answers). Conferences with no counted rating come last. So 3 of 3 always sorts below 14 of 16. The weights and the sort number are never shown |
+| Sort by "Most rated" | The number of counted ratings, biggest first |
 
 ## Run it on your machine
 
@@ -41,7 +79,7 @@ On macOS you can also double-click `start.command`. The site opens at `http://lo
 | `node scripts/harvest-conferences.mjs` | Reads the conference list from the Call for Data Speakers API, merges double ups, and updates `data/conferences.json` |
 | `node scripts/add-data-conference-database.mjs "/path/to/conferences.json"` | Adds the conferences from a Data Conference Database extract (basic facts only) |
 | `node scripts/ingest-rating.mjs --rebuild-only` | Rebuilds `data/ratings.json` from the rating files |
-| `node scripts/test-ingest.mjs` | Tests the rating checks |
+| `node scripts/test-ingest.mjs` | Tests the rating checks, the counting, the blunt line and the sort order |
 | `node scripts/test-double-ups.mjs` | Tests the double-up check, and checks the committed list has none |
 
 Both list scripts run the same double-up check (`scripts/lib/conference-list.mjs`). A script stops, and writes nothing, when it finds two entries that look like one conference. You then tell it to merge the pair or to keep both.

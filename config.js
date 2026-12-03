@@ -1,10 +1,8 @@
 // Site settings. The repo is where ratings are sent (as GitHub issues) and stored.
-window.UC_CONFIG = {
+window.CONFLAB_CONFIG = {
   repo: 'AgileDataGuides/conflab',
   branch: 'main',
   issueTemplate: 'rate-a-conference.yml',
-  // What each star count means. The site sends the number, the words are a hint.
-  scoreWords: { 5: 'Unmissable', 4: 'Great', 3: 'Good', 2: 'Fair', 1: 'Poor' },
-  roles: ['Attendee', 'Speaker', 'Sponsor or exhibitor', 'Organiser or volunteer'],
+  // The questions and the answer words are in rating-logic.js.
   firstRatingYear: 2019, // Keep FIRST_YEAR in scripts/ingest-rating.mjs the same.
 };
