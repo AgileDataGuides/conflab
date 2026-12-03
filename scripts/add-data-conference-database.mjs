@@ -14,7 +14,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dateText, findDoubleUps } from './lib/conference-list.mjs';
+import { dateText, findDoubleUps, mergeSubmitted, REGION_BY_COUNTRY } from './lib/conference-list.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outFile = join(root, 'data', 'conferences.json');
@@ -55,19 +55,6 @@ const MEETUPS = new Set(['duckdb-meetup', 'datafusion-meetup']);
 // An organiser value longer than this is the source author's written history of
 // the conference, not a plain fact, so it is left out.
 const MAX_ORGANISER = 80;
-
-const REGION_BY_COUNTRY = {
-  Australia: 'Oceania', 'New Zealand': 'Oceania',
-  Austria: 'Europe', Belgium: 'Europe', Czechia: 'Europe', Denmark: 'Europe', Estonia: 'Europe', Finland: 'Europe',
-  France: 'Europe', Germany: 'Europe', Greece: 'Europe', Hungary: 'Europe', Ireland: 'Europe', Italy: 'Europe',
-  Netherlands: 'Europe', Norway: 'Europe', Poland: 'Europe', Romania: 'Europe', Russia: 'Europe', Spain: 'Europe',
-  Sweden: 'Europe', Switzerland: 'Europe', 'United Kingdom': 'Europe',
-  Canada: 'North America', Mexico: 'North America', 'United States': 'North America',
-  Brazil: 'South America', Chile: 'South America', Colombia: 'South America', Uruguay: 'South America',
-  China: 'Asia', 'Hong Kong SAR China': 'Asia', India: 'Asia', Israel: 'Asia', Japan: 'Asia', 'Saudi Arabia': 'Asia',
-  'Türkiye': 'Asia', 'United Arab Emirates': 'Asia',
-  Kenya: 'Africa', Madagascar: 'Africa',
-};
 
 const input = JSON.parse(readFileSync(src, 'utf8'));
 const list = JSON.parse(readFileSync(outFile, 'utf8'));
@@ -147,7 +134,9 @@ for (const q of input.conferences) {
   }
 }
 
-const conferences = [...bySlug.values()].sort((a, b) => a.name.localeCompare(b.name));
+const conferences = [...bySlug.values()];
+mergeSubmitted(conferences); // conferences that people submitted (data/submitted/)
+conferences.sort((a, b) => a.name.localeCompare(b.name));
 
 const problems = findDoubleUps(conferences);
 if (problems.length) {

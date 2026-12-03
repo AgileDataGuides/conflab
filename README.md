@@ -15,6 +15,7 @@ There is no server and no database. The whole app is this repo.
 | The robot | A GitHub Action (`.github/workflows/ingest-rating.yml`) that checks each rating issue, saves it as a file, and closes the issue |
 | Stored ratings | One file per rating in `data/ratings/<conference>/<user>-<year>.json` |
 | The summary | `data/ratings.json`, rebuilt by the robot. The site reads this file |
+| A submitted conference | One GitHub issue, opened by the person who adds it. The master copy is one file in `data/submitted/<conference>.json` |
 | Your circle | The people whose opinion you trust. A list of GitHub names kept in your own browser (`localStorage`). It is never stored in the repo |
 
 ### The rating flow
@@ -64,6 +65,53 @@ A **counted rating** is the newest rating of a person for a conference, when it 
 | Sort by "Best rated" | Hidden weights: No 0, Yes 1, Would not miss it 3. Conferences with 5 or more counted ratings come first, in order of the average weight per counted rating. Conferences with 1 to 4 come next, in order of the low end of the Wilson interval (the lowest share of people who plan to attend that still fits so few answers). Conferences with no counted rating come last. So 3 of 3 always sorts below 14 of 16. The weights and the sort number are never shown |
 | Sort by "Most rated" | The number of counted ratings, biggest first |
 
+### Add a conference
+
+A person can add a conference that is missing from the list. A robot checks the entry, and a maintainer approves it. A maintainer is a person with write access to this repo.
+
+1. A person presses **Add a conference** on the site and fills in 7 fields: name, website, city and country, start date, end date, format and organiser.
+2. The site opens a GitHub issue form with the answers filled in. The person presses **Create**.
+3. The robot (`.github/workflows/ingest-conference.yml`) checks the entry. It never opens the website link. It replies on the issue and adds a label.
+4. A maintainer reads the issue and adds the label `approved` or `declined`.
+5. On `approved` the robot runs every check again, adds the conference, replies with the link to its page, and closes the issue.
+
+What the robot checks:
+
+| Check | Rule |
+|---|---|
+| Required fields | Name, website, city and country, start date, format |
+| Name | 3 to 100 characters with at least 1 letter. The robot removes a year. No meetup series, no user groups |
+| Website | Starts with `https://`, a real host name, no user name, password or port, 200 characters at most |
+| Dates | Real dates in `YYYY-MM-DD` form, from 2019-01-01 to 3 years from today. The end date is on or after the start date, and at most 14 days after it |
+| Format | In person, Online, or In person and online |
+| Text | Control characters and hidden characters are removed. Replies show typed text as plain code text, so it cannot add a link or a mention |
+| Double up | The same check the list scripts use (`findDoubleUpPairs` in `scripts/lib/conference-list.mjs`) |
+
+The labels:
+
+| Label | Who adds it | Meaning |
+|---|---|---|
+| `conference-suggestion` | The form | A person asked to add a conference |
+| `ready-for-review` | Robot | All checks passed |
+| `possible-double-up` | Robot | The name looks like a conference in the list. The reply names it. Read both before you decide |
+| `approved` | Maintainer | Add it to the list |
+| `declined` | Maintainer | Do not add it. The robot replies with a standard message and closes the issue |
+
+The robot only acts on `approved` or `declined` when the person who added the label has write access.
+
+What happens in each case:
+
+| Case | Result |
+|---|---|
+| The conference is already in the list (same short code, same website, or a near-same name) | The robot replies with the link to the conference, so the person can rate it, and closes the issue |
+| The name looks like a conference in the list | The robot adds `possible-double-up` and leaves the issue open. On `approved` it adds the conference and records the pair in `data/not-double-ups.json`, so later checks accept both |
+| A check fails | The robot replies with the reason and closes the issue |
+| A person edits the issue after the first check | The robot checks again at approval. Read the issue before you add `approved` |
+
+A submitted conference is marked `"source": "community"` in `data/conferences.json`, with the GitHub name of the person who added it (`added_by`). The conference page shows that name. Both list scripts read `data/submitted/` and put those conferences back before the double-up check, so a list refresh keeps them. When a source later lists the same conference under another name, the script stops and you add one line to merge the pair.
+
+Adding a new year to a conference that is already in the list is not part of this flow yet.
+
 ## Run it on your machine
 
 ```bash
@@ -80,6 +128,9 @@ On macOS you can also double-click `start.command`. The site opens at `http://lo
 | `node scripts/add-data-conference-database.mjs "/path/to/conferences.json"` | Adds the conferences from a Data Conference Database extract (basic facts only) |
 | `node scripts/ingest-rating.mjs --rebuild-only` | Rebuilds `data/ratings.json` from the rating files |
 | `node scripts/test-ingest.mjs` | Tests the rating checks, the counting, the blunt line and the sort order |
+| `node scripts/ingest-conference.mjs check` | Checks one "Add a conference" issue. It reads the issue from environment variables and writes nothing |
+| `node scripts/ingest-conference.mjs add` | Checks again, then adds the conference to `data/submitted/` and `data/conferences.json` |
+| `node scripts/test-ingest-conference.mjs` | Tests the conference checks, the double-up cases and the list refresh |
 | `node scripts/test-double-ups.mjs` | Tests the double-up check, and checks the committed list has none |
 
 Both list scripts run the same double-up check (`scripts/lib/conference-list.mjs`). A script stops, and writes nothing, when it finds two entries that look like one conference. You then tell it to merge the pair or to keep both.
@@ -87,7 +138,7 @@ Both list scripts run the same double-up check (`scripts/lib/conference-list.mjs
 ## One-time setup on GitHub
 
 1. Turn on GitHub Pages: Settings, Pages, deploy from the `main` branch, root folder.
-2. Create two labels: `rating` and `conference-suggestion`. GitHub drops a label from an issue form when the repo does not have it.
+2. Create two labels: `rating` and `conference-suggestion`. GitHub drops a label from an issue form when the repo does not have it. The robot makes the other 4 conference labels (`ready-for-review`, `possible-double-up`, `approved`, `declined`) on its first run.
 3. Check that Actions has read and write permission: Settings, Actions, General, Workflow permissions.
 
 ## Data

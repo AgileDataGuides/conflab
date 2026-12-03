@@ -1,0 +1,186 @@
+name: Add a conference
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+# No concurrency group on purpose, for the same reason as the rating workflow.
+# The save step retries instead.
+#
+# The flow:
+#   1. A person opens an "Add a conference" issue.        -> job "check"
+#   2. A maintainer adds the label "approved" or "declined". -> job "decide"
+# Labels the robot adds with the built-in token do not start a new run.
+
+jobs:
+  # ---------- 1. the issue was opened: run the checks, write nothing ----------
+  check:
+    if: >-
+      github.event.action == 'opened' &&
+      (contains(github.event.issue.labels.*.name, 'conference-suggestion') || startsWith(github.event.issue.title, 'Add conference:'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The issue text is untrusted. It reaches the script as environment
+      # variables only, never as part of a shell command.
+      # Result codes: 0 = checks passed, 2 = rejected, anything else = our fault.
+      - name: Check the conference
+        id: check
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_USER: ${{ github.event.issue.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_CREATED: ${{ github.event.issue.created_at }}
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          RESULT_FILE: ${{ runner.temp }}/result.txt
+          STATUS_FILE: ${{ runner.temp }}/status.txt
+        run: |
+          set +e
+          node scripts/ingest-conference.mjs check
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit 1; fi
+
+      - name: Reply on the issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          CODE: ${{ steps.check.outputs.code }}
+          RESULT_FILE: ${{ runner.temp }}/result.txt
+          STATUS_FILE: ${{ runner.temp }}/status.txt
+        run: |
+          status=""
+          if [ "$CODE" = "0" ] || [ "$CODE" = "2" ]; then status="$(cat "$STATUS_FILE")"; fi
+          # GitHub refuses a label the repo does not have, so make them first.
+          label() { gh label create "$1" --repo "$GITHUB_REPOSITORY" --color "$2" --description "$3" 2>/dev/null || true; }
+          label conference-suggestion 1d76db "A person asked to add a conference"
+          label ready-for-review 0e8a16 "The robot's checks passed"
+          label possible-double-up fbca04 "Looks like a conference already in the list"
+          label approved 0e8a16 "A maintainer says: add it to the list"
+          label declined d93f0b "A maintainer says: do not add it"
+          case "$status" in
+            ready)
+              gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Thank you. $(cat "$RESULT_FILE")"
+              gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label conference-suggestion --add-label ready-for-review
+              ;;
+            near-match)
+              gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Thank you. $(cat "$RESULT_FILE")"
+              gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label conference-suggestion --add-label possible-double-up
+              ;;
+            double-up)
+              gh issue close "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --reason "not planned" --comment "$(cat "$RESULT_FILE")"
+              ;;
+            rejected)
+              gh issue close "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --reason "not planned" --comment "This conference was not added. $(cat "$RESULT_FILE") You can fix it and send it again from the site."
+              ;;
+            *)
+              gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "The robot could not check this conference. The problem is on our side, not yours. A maintainer will look at it and you do not need to send it again."
+              ;;
+          esac
+
+  # ---------- 2. a maintainer added "approved" or "declined" ----------
+  decide:
+    if: >-
+      github.event.action == 'labeled' &&
+      github.event.issue.state == 'open' &&
+      (github.event.label.name == 'approved' || github.event.label.name == 'declined') &&
+      (contains(github.event.issue.labels.*.name, 'conference-suggestion') || startsWith(github.event.issue.title, 'Add conference:'))
+    runs-on: ubuntu-latest
+    steps:
+      # GitHub only lets people with access add a label. This checks the level
+      # too: only "write" or "admin" may approve or decline.
+      - name: Check who added the label
+        id: who
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENDER: ${{ github.event.sender.login }}
+          LABEL: ${{ github.event.label.name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          level="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null || echo none)"
+          if [ "$level" = "admin" ] || [ "$level" = "write" ]; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label "$LABEL"
+            echo "::notice::The label was removed. Only a person with write access can approve or decline."
+          fi
+
+      - name: Decline
+        if: steps.who.outputs.allowed == 'true' && github.event.label.name == 'declined'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh issue close "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --reason "not planned" --comment "This conference was not added. Conflab lists data conferences. It does not list meetup series, user groups, or events on other subjects. If an earlier reply here names a conference that is already in the list, you can rate that one."
+
+      - uses: actions/checkout@v4
+        if: steps.who.outputs.allowed == 'true' && github.event.label.name == 'approved'
+      - uses: actions/setup-node@v4
+        if: steps.who.outputs.allowed == 'true' && github.event.label.name == 'approved'
+        with:
+          node-version: 22
+
+      # Result codes: 0 = added, 2 = rejected (a check failed), anything else = our fault.
+      # If another commit lands first, the push fails. The loop then starts again
+      # from the newest main, and the script runs every check again.
+      - name: Check again, add and commit the conference
+        id: save
+        if: steps.who.outputs.allowed == 'true' && github.event.label.name == 'approved'
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_USER: ${{ github.event.issue.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_CREATED: ${{ github.event.issue.created_at }}
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          BRANCH: ${{ github.event.repository.default_branch }}
+          RESULT_FILE: ${{ runner.temp }}/result.txt
+          STATUS_FILE: ${{ runner.temp }}/status.txt
+        run: |
+          set +e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          code=1
+          for attempt in 1 2 3 4 5; do
+            if ! { git fetch --quiet origin "$BRANCH" && git reset --quiet --hard "origin/$BRANCH" && git clean --quiet -fd data; }; then
+              code=3; sleep $((attempt * 3)); continue
+            fi
+            node scripts/ingest-conference.mjs add
+            code=$?
+            if [ "$code" -ne 0 ]; then break; fi
+            git add data/conferences.json data/submitted data/not-double-ups.json
+            if git diff --cached --quiet; then break; fi
+            if ! git commit --quiet -m "Add conference from issue #${ISSUE_NUMBER}"; then code=4; break; fi
+            if git push --quiet origin "HEAD:$BRANCH"; then break; fi
+            code=3
+            sleep $((attempt * 3))
+          done
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit 1; fi
+
+      - name: Reply on the issue
+        if: always() && steps.who.outputs.allowed == 'true' && github.event.label.name == 'approved'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          CODE: ${{ steps.save.outputs.code }}
+          RESULT_FILE: ${{ runner.temp }}/result.txt
+        run: |
+          if [ "$CODE" = "0" ]; then
+            gh issue close "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --reason completed --comment "$(cat "$RESULT_FILE") Thank you."
+          elif [ "$CODE" = "2" ]; then
+            gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "This conference was not added. $(cat "$RESULT_FILE")"
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label approved
+          else
+            gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "This conference is not added yet. The problem is on our side, not yours. A maintainer will look at it and you do not need to send it again."
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label approved
+          fi

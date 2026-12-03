@@ -166,5 +166,17 @@ a.primary { text-decoration: none; display: inline-block; }
 .person-big { background: none; border: 0; padding: 0; margin-bottom: 14px; }
 .person-big h1 { font-size: 26px; margin-bottom: 4px; }
 
+.count-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.add-link { font-size: 14px; font-weight: 600; }
+.add-form input[type="date"] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
+.add-form input:disabled { opacity: .5; }
+.add-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 480px) { .add-dates { grid-template-columns: 1fr; } }
+.look-alikes:empty { display: none; }
+.look-alikes { font-size: 14px; border-left: 3px solid var(--accent); padding-left: 12px; }
+.look-alikes-title { margin: 0 0 4px; font-weight: 600; }
+.look-alikes ul { margin: 0; padding-left: 18px; color: var(--muted); }
+.add-page ol { margin: 0 0 12px; }
+
 .foot { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; padding-top: 18px; padding-bottom: 32px; }
 .foot p { margin: 0 0 6px; }
