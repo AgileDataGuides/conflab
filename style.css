@@ -135,5 +135,25 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .prose h2 { font-size: 20px; margin: 26px 0 8px; }
 .prose p, .prose ol { margin: 0 0 10px; }
 
+.circle-line { color: var(--accent); font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+.card .circle-line { margin: 0; }
+.circle-btn { font: inherit; font-size: 13px; background: none; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 12px; margin-top: 8px; cursor: pointer; }
+.circle-btn.on { background: var(--chip); color: var(--ink); border-color: var(--line); }
+.seg-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin-bottom: 14px; }
+.seg { font: inherit; font-size: 14px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; cursor: pointer; }
+.seg[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.circle-empty { color: var(--muted); margin: 14px 0; }
+.circle-page input[type="text"] { background: var(--surface); }
+.circle-add { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 14px 0 6px; }
+.circle-add input { flex: 1 1 220px; width: auto; }
+a.primary { text-decoration: none; display: inline-block; }
+.primary:disabled { opacity: .5; cursor: default; }
+.people { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.person { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; font-size: 15px; }
+.person > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.person .circle-btn { margin-top: 0; }
+.person-big { background: none; border: 0; padding: 0; margin-bottom: 14px; }
+.person-big h1 { font-size: 26px; margin-bottom: 4px; }
+
 .foot { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; padding-top: 18px; padding-bottom: 32px; }
 .foot p { margin: 0 0 6px; }

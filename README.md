@@ -14,6 +14,7 @@ There is no server and no database. The whole app is this repo.
 | The robot | A GitHub Action (`.github/workflows/ingest-rating.yml`) that checks each rating issue, saves it as a file, and closes the issue |
 | Stored ratings | One file per rating in `data/ratings/<conference>/<user>-<year>.json` |
 | The summary | `data/ratings.json`, rebuilt by the robot. The site reads this file |
+| Your circle | The people whose opinion you trust. A list of GitHub names kept in your own browser (`localStorage`). It is never stored in the repo |
 
 ### The rating flow
 

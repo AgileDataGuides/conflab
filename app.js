@@ -9,7 +9,8 @@
     conferences: [],
     ratings: {},
     meta: {},
-    filters: { q: '', region: '', upcoming: false, ratedOnly: false, sort: 'rating' },
+    filters: { q: '', region: '', upcoming: false, ratedOnly: false, circleOnly: false, sort: 'rating', from: 'everyone' },
+    circle: [],
   };
 
   // h('div', {class: 'x'}, child, 'text') builds a DOM node. Strings become text nodes.
@@ -36,6 +37,66 @@
   function ratingFor(slug) {
     return Object.hasOwn(state.ratings, slug) ? state.ratings[slug] : null;
   }
+
+  // ---------- your circle ----------
+  // Your circle is the list of people whose opinion you trust. It is a list of
+  // GitHub names kept in this browser only (localStorage). It is never sent anywhere.
+
+  const CIRCLE_KEY = 'conflab.circle';
+  const ME_KEY = 'conflab.me';
+  const lower = (text) => String(text).toLowerCase();
+
+  // Takes "name", "@name" or a github.com profile link. Returns the name, or '' when it is not a GitHub name.
+  function cleanUser(text) {
+    const name = String(text || '').trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/^@/, '').replace(/\/+$/, '');
+    return /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(name) ? name : '';
+  }
+  function stored(key) {
+    try {
+      return localStorage.getItem(key) || '';
+    } catch {
+      return ''; // Storage is blocked. The circle then lasts until the page closes.
+    }
+  }
+  function store(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Storage is blocked. Nothing to do.
+    }
+  }
+  function loadCircle() {
+    try {
+      const list = JSON.parse(stored(CIRCLE_KEY) || '[]');
+      const seen = new Set();
+      return (Array.isArray(list) ? list : []).map(cleanUser).filter((u) => u && !seen.has(lower(u)) && seen.add(lower(u)));
+    } catch {
+      return [];
+    }
+  }
+  const inCircle = (user) => state.circle.some((u) => lower(u) === lower(user));
+  function addToCircle(user) {
+    const name = cleanUser(user);
+    if (!name) return false;
+    if (!inCircle(name)) {
+      state.circle = [...state.circle, name];
+      store(CIRCLE_KEY, JSON.stringify(state.circle));
+    }
+    return true;
+  }
+  function removeFromCircle(user) {
+    state.circle = state.circle.filter((u) => lower(u) !== lower(user));
+    store(CIRCLE_KEY, JSON.stringify(state.circle));
+  }
+  // The ratings of one conference that come from people in your circle.
+  function circleRatings(slug) {
+    const r = ratingFor(slug);
+    if (!r || !state.circle.length) return [];
+    const names = new Set(state.circle.map(lower));
+    return (r.ratings || []).filter((x) => names.has(lower(x.user)));
+  }
+  const circleLine = (n) => `${n} ${n === 1 ? 'person' : 'people'} in your circle rated this`;
+  const avatar = (user, size) => h('img', { class: 'avatar', src: `https://github.com/${encodeURIComponent(user)}.png?size=${size * 2}`, alt: '', loading: 'lazy', width: size, height: size });
 
   function stars(value) {
     const wrap = h('span', { class: 'stars', role: 'img', 'aria-label': value ? `${value.toFixed(1)} out of 5` : 'Not rated yet' });
@@ -64,6 +125,7 @@
       if (f.region && c.region !== f.region) return false;
       if (f.upcoming && !isUpcoming(c)) return false;
       if (f.ratedOnly && !ratingFor(c.slug)) return false;
+      if (f.circleOnly && !circleRatings(c.slug).length) return false;
       if (q) {
         const hay = [c.name, c.event_name, c.location, c.region, c.organizer, c.category, ...(c.topics || [])].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
@@ -89,6 +151,7 @@
 
   function card(c) {
     const r = ratingFor(c.slug);
+    const mine = circleRatings(c.slug).length;
     return h(
       'a',
       { class: 'card', href: `#/c/${c.slug}` },
@@ -96,6 +159,7 @@
       h('h2', {}, c.name),
       h('p', { class: 'card-meta' }, [c.event_dates_text, c.location].filter(Boolean).join(' · ')),
       ratingSummary(r),
+      mine ? h('span', { class: 'circle-line' }, circleLine(mine)) : null,
     );
   }
 
@@ -146,6 +210,7 @@
         select('sort', 'Sort by', [['rating', 'Best rated'], ['count', 'Most rated'], ['date', 'Next event date'], ['name', 'Name']]),
         check('upcoming', 'Upcoming only'),
         check('ratedOnly', 'Rated only'),
+        check('circleOnly', 'Rated by my circle'),
       ),
       count,
       results,
@@ -165,7 +230,9 @@
     );
   }
 
-  function reviewItem(r) {
+  function reviewItem(r, redraw) {
+    const isIn = inCircle(r.user);
+    const canAdd = Boolean(cleanUser(r.user));
     const scores = [['Content', r.content], ['Networking', r.networking], ['Value', r.value]].filter(([, v]) => v);
     return h(
       'li',
@@ -173,10 +240,23 @@
       h(
         'div',
         { class: 'review-head' },
-        h('img', { class: 'avatar', src: `https://github.com/${encodeURIComponent(r.user)}.png?size=64`, alt: '', loading: 'lazy', width: 32, height: 32 }),
+        avatar(r.user, 32),
         h('div', {}, h('a', { href: `https://github.com/${encodeURIComponent(r.user)}`, rel: 'noopener nofollow' }, r.user), h('span', { class: 'review-meta' }, ` · ${r.role} · went in ${r.year}`)),
         h('span', { class: 'review-score' }, stars(r.overall), h('strong', {}, String(r.overall))),
       ),
+      canAdd
+        ? h(
+            'button',
+            {
+              type: 'button',
+              class: `circle-btn${isIn ? ' on' : ''}`,
+              'aria-pressed': String(isIn),
+              title: isIn ? 'Press to remove from your circle' : 'See this person\'s ratings first',
+              onclick: () => { if (isIn) removeFromCircle(r.user); else addToCircle(r.user); redraw(); },
+            },
+            isIn ? 'In your circle ✓' : 'Add to your circle',
+          )
+        : null,
       scores.length ? h('p', { class: 'review-scores' }, scores.map(([k, v]) => `${k} ${v}/5`).join(' · ')) : null,
       r.best_for ? h('p', { class: 'review-best' }, h('strong', {}, 'Who should attend: '), r.best_for) : null,
       r.review ? h('p', { class: 'review-text' }, r.review) : null,
@@ -241,6 +321,35 @@
     return form;
   }
 
+  // The ratings of one conference. People in your circle show first.
+  // The section redraws itself when you change the filter or your circle.
+  function reviewsSection(slug) {
+    const section = h('section', { class: 'reviews' });
+    function draw() {
+      const r = ratingFor(slug);
+      if (!r) {
+        section.replaceChildren(h('h2', {}, 'No ratings yet'), h('p', {}, 'Did you go? Be the first to rate it.'));
+        return;
+      }
+      const mine = circleRatings(slug);
+      const from = state.filters.from;
+      const rows = from === 'circle' ? mine : [...mine, ...r.ratings.filter((x) => !mine.includes(x))];
+      const tab = (value, label) =>
+        h('button', { type: 'button', class: 'seg', 'aria-pressed': String(from === value), onclick: () => { state.filters.from = value; draw(); } }, label);
+      section.replaceChildren(
+        h('h2', {}, `What ${r.count} ${r.count === 1 ? 'person' : 'people'} said`),
+        h('div', { class: 'bars' }, bar('Overall', r.overall), bar('Content', r.content), bar('Networking', r.networking), bar('Value', r.value)),
+        mine.length ? h('p', { class: 'circle-line' }, circleLine(mine.length)) : null,
+        h('div', { class: 'seg-group', role: 'group', 'aria-label': 'Show ratings from' }, h('span', {}, 'Show ratings from:'), tab('everyone', 'Everyone'), tab('circle', 'My circle')),
+        rows.length
+          ? h('ul', { class: 'review-list' }, rows.map((x) => reviewItem(x, draw)))
+          : h('p', { class: 'circle-empty' }, 'No one in your circle rated this yet. ', h('a', { href: '#/circle' }, 'Invite someone whose opinion you trust'), '.'),
+      );
+    }
+    draw();
+    return section;
+  }
+
   function renderDetail(slug) {
     const c = state.conferences.find((x) => x.slug === slug);
     if (!c) {
@@ -280,16 +389,138 @@
       h(
         'div',
         { class: 'detail-body' },
-        h(
-          'section',
-          { class: 'reviews' },
-          h('h2', {}, r ? `What ${r.count} ${r.count === 1 ? 'person' : 'people'} said` : 'No ratings yet'),
-          r ? h('div', { class: 'bars' }, bar('Overall', r.overall), bar('Content', r.content), bar('Networking', r.networking), bar('Value', r.value)) : h('p', {}, 'Did you go? Be the first to rate it.'),
-          r ? h('ul', { class: 'review-list' }, r.ratings.map(reviewItem)) : null,
-        ),
+        reviewsSection(slug),
         rateForm(c),
       ),
     );
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- circle views ----------
+
+  function renderCircle() {
+    document.title = 'Your circle · Conflab';
+    const list = h('div', {});
+    const error = h('p', { class: 'form-error', role: 'alert' });
+    const nameInput = h('input', { type: 'text', name: 'user', placeholder: 'GitHub name, for example octocat', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'GitHub name' });
+
+    // How many conferences each person rated, so you can see who has ratings to read.
+    const rated = {};
+    for (const r of Object.values(state.ratings)) for (const x of r.ratings || []) rated[lower(x.user)] = (rated[lower(x.user)] || 0) + 1;
+
+    function draw() {
+      if (!state.circle.length) {
+        list.replaceChildren(h('p', { class: 'circle-empty' }, 'Your circle is empty. Add one person whose opinion you trust. Their ratings then show first.'));
+        return;
+      }
+      list.replaceChildren(
+        h('p', { class: 'count' }, `${state.circle.length} ${state.circle.length === 1 ? 'person' : 'people'} in your circle`),
+        h(
+          'ul',
+          { class: 'people' },
+          state.circle.map((user) => {
+            const n = rated[lower(user)] || 0;
+            return h(
+              'li',
+              { class: 'person' },
+              avatar(user, 40),
+              h('div', {}, h('a', { href: `https://github.com/${encodeURIComponent(user)}`, rel: 'noopener nofollow' }, user), h('span', { class: 'review-meta' }, n ? ` · rated ${n} conference${n === 1 ? '' : 's'}` : ' · no ratings yet')),
+              h('button', { type: 'button', class: 'circle-btn', onclick: () => { removeFromCircle(user); draw(); } }, 'Remove'),
+            );
+          }),
+        ),
+      );
+    }
+
+    const addForm = h(
+      'form',
+      {
+        class: 'circle-add',
+        onsubmit: (e) => {
+          e.preventDefault();
+          if (!addToCircle(nameInput.value)) {
+            error.textContent = 'That is not a GitHub name. Type the name or paste the link to the GitHub profile.';
+            return;
+          }
+          error.textContent = '';
+          nameInput.value = '';
+          draw();
+        },
+      },
+      nameInput,
+      h('button', { type: 'submit', class: 'primary' }, 'Add to your circle'),
+    );
+
+    // The invite link. It opens this site and asks the other person to add you.
+    const me = h('input', { type: 'text', value: cleanUser(stored(ME_KEY)), placeholder: 'Your GitHub name', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Your GitHub name' });
+    const link = h('input', { type: 'text', readonly: true, 'aria-label': 'Your invite link', onfocus: (e) => e.target.select() });
+    const copied = h('span', { class: 'review-meta', role: 'status' });
+    const copy = h('button', { type: 'button', class: 'primary', onclick: async () => {
+      try {
+        await navigator.clipboard.writeText(link.value);
+        copied.textContent = 'Copied.';
+      } catch {
+        link.select();
+        copied.textContent = 'Press Ctrl+C or Cmd+C to copy.';
+      }
+    } }, 'Copy invite link');
+    function drawInvite() {
+      const name = cleanUser(me.value);
+      if (name) store(ME_KEY, name);
+      link.value = name ? `${location.origin}${location.pathname}#/add/${encodeURIComponent(name)}` : '';
+      copy.disabled = !name;
+      copied.textContent = '';
+    }
+    me.addEventListener('input', drawInvite);
+
+    app.replaceChildren(
+      h(
+        'section',
+        { class: 'prose circle-page' },
+        h('h1', {}, 'Your circle'),
+        h('p', {}, 'The people whose conference opinions you trust. You see their ratings first.'),
+        h('p', { class: 'form-note' }, 'Your circle stays in this browser. No one else can see it, and the people in it do not need to accept.'),
+        addForm,
+        error,
+        list,
+        h('h2', {}, 'Invite someone whose opinion you trust'),
+        h('p', {}, 'Send them your invite link. They open it, add you to their circle, and rate a conference they went to. Then add them to your circle.'),
+        h('div', { class: 'circle-add' }, me, copy),
+        link,
+        copied,
+      ),
+    );
+    drawInvite();
+    draw();
+    window.scrollTo(0, 0);
+  }
+
+  // The page an invite link or a scan opens. It asks first. A link never adds a person on its own.
+  function renderAdd(text) {
+    const user = cleanUser(text);
+    if (!user) {
+      app.replaceChildren(h('p', { class: 'empty' }, 'That invite link is broken. ', h('a', { href: '#/circle' }, 'Open your circle')));
+      return;
+    }
+    document.title = `Add ${user} to your circle · Conflab`;
+    const box = h('section', { class: 'prose circle-page' });
+    function draw() {
+      const isIn = inCircle(user);
+      box.replaceChildren(
+        h('div', { class: 'person person-big' }, avatar(user, 64), h('div', {}, h('h1', {}, isIn ? `${user} is in your circle.` : `Add ${user} to your circle?`), h('a', { href: `https://github.com/${encodeURIComponent(user)}`, rel: 'noopener nofollow' }, 'GitHub profile'))),
+        isIn
+          ? h('p', {}, `You now see ratings from ${user} first. Rate a conference you went to, so ${user} can read your opinion too.`)
+          : h('p', {}, `Your circle is the people whose conference opinions you trust. You see their ratings first. ${user} does not need to accept.`),
+        h(
+          'p',
+          { class: 'circle-add' },
+          isIn ? h('a', { class: 'primary', href: '#/' }, 'Find a conference to rate') : h('button', { type: 'button', class: 'primary', onclick: () => { addToCircle(user); draw(); } }, 'Add to your circle'),
+          h('a', { href: '#/circle' }, isIn ? 'Open your circle' : 'Not now'),
+        ),
+      );
+    }
+    draw();
+    app.replaceChildren(box);
     window.scrollTo(0, 0);
   }
 
@@ -306,6 +537,8 @@
         h('ol', {}, h('li', {}, 'Open a conference and fill in the rating form.'), h('li', {}, 'Press "Continue on GitHub". GitHub opens with your answers filled in.'), h('li', {}, 'Sign in to GitHub if it asks, then press the green "Create" button.'), h('li', {}, 'A robot checks your rating and adds it to the site within a few minutes.')),
         h('h2', {}, 'Why GitHub'),
         h('p', {}, 'A rating means more when a real person stands behind it. GitHub gives each rating a name without this app running a login system or a database. You can rate a conference once per year you attended. If you rate the same year again, your new rating replaces the old one.'),
+        h('h2', {}, 'Your circle'),
+        h('p', {}, 'A rating means more when you know the taste of the person who gave it. Add the people whose opinion you trust to ', h('a', { href: '#/circle' }, 'your circle'), '. You then see their ratings first. Your circle stays in your browser. It is not stored on GitHub, and the people in it do not need to accept.'),
         h('h2', {}, 'Where the data lives'),
         h('p', {}, 'Every rating is a small file in a public GitHub repo. Anyone can read it, check it or reuse it. ', h('a', { href: repoUrl }, 'See the repo'), '.'),
         h('h2', {}, 'A conference is missing'),
@@ -330,6 +563,16 @@
       renderDetail(slug);
     }
     else if (hash === 'about') renderAbout();
+    else if (hash === 'circle') renderCircle();
+    else if (hash.startsWith('add/')) {
+      let user = '';
+      try {
+        user = decodeURIComponent(hash.slice(4));
+      } catch {
+        // A broken link. renderAdd shows the "broken link" message.
+      }
+      renderAdd(user);
+    }
     else renderList();
   }
 
@@ -361,6 +604,7 @@ loadRatings(),
       state.conferences = confs.conferences;
       state.meta = confs.meta || {};
       state.ratings = ratings.conferences || {};
+      state.circle = loadCircle();
       const sources = (state.meta.sources || []).filter((s) => s.name && isHttps(s.url));
       if (sources.length) {
         const foot = document.getElementById('foot-source');
