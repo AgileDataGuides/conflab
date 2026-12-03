@@ -166,7 +166,7 @@
     function draw() {
       const rows = filtered();
       count.textContent = `${rows.length} of ${state.conferences.length} conferences`;
-      results.replaceChildren(...(rows.length ? rows.map(card) : [h('p', { class: 'empty' }, 'No conferences match. Clear a filter and try again.')]));
+      results.replaceChildren(...(rows.length ? rows.map(card) : [h('p', { class: 'empty' }, 'No conferences match. Clear a filter and try again. Is the conference missing from the list? ', h('a', { href: '#/new' }, 'Add a conference'), '.')]));
     }
     const select = (key, label, options) =>
       h(
@@ -206,7 +206,7 @@
         check('ratedOnly', 'Rated only'),
         check('circleOnly', 'Rated by my circle'),
       ),
-      count,
+      h('div', { class: 'count-row' }, count, h('a', { class: 'add-link', href: '#/new' }, '+ Add a conference')),
       results,
     );
     draw();
@@ -407,6 +407,7 @@
       ['Format', c.format],
       ['Workshops', c.has_precon ? 'Has pre-conference workshops' : ''],
       ['Organiser', c.organizer],
+      ['Added by', c.added_by], // a conference that a person submitted
       ['Type', c.category],
       ['Topics', (c.topics || []).join(', ')],
       ['Status', c.status_note ? c.status_note.charAt(0).toUpperCase() + c.status_note.slice(1) : ''],
@@ -619,7 +620,7 @@
         h('h2', {}, 'Where the data lives'),
         h('p', {}, 'Every rating is a small file in a public GitHub repo. Anyone can read it, check it or reuse it. ', h('a', { href: repoUrl }, 'See the repo'), '.'),
         h('h2', {}, 'A conference is missing'),
-        h('p', {}, h('a', { href: `${repoUrl}/issues/new?template=suggest-a-conference.yml` }, 'Suggest it here'), '.'),
+        h('p', {}, h('a', { href: '#/new' }, 'Add a conference'), '. A robot checks the entry and a maintainer approves it. Conflab lists conferences. It does not list meetup series or user groups.'),
       ),
     );
     window.scrollTo(0, 0);
@@ -650,6 +651,7 @@
     }
     else if (hash === 'about') renderAbout();
     else if (hash === 'circle') renderCircle();
+    else if (hash === 'new') window.ConflabAdd.render({ h, app, cfg, conferences: state.conferences }); // add-conference.js
     else if (hash.startsWith('add/')) {
       let user = '';
       try {

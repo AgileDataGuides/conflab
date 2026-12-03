@@ -23,7 +23,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slugify, dateText, daysApart, findDoubleUps } from './lib/conference-list.mjs';
+import { slugify, dateText, daysApart, findDoubleUps, mergeSubmitted } from './lib/conference-list.mjs';
 
 const API = 'https://callfordataspeakers.com/api/events';
 const SOURCE_PAGE = 'https://callfordataspeakers.com/list';
@@ -198,6 +198,10 @@ if (!fresh && existsSync(outFile)) {
   }
 }
 
+// Conferences that people submitted (data/submitted/). This also covers --fresh,
+// which drops the old list.
+const submitted = mergeSubmitted(conferences);
+
 // ---------- 5. check the full list for double ups that were not merged ----------
 
 const problems = findDoubleUps(conferences);
@@ -220,4 +224,5 @@ console.log(`User groups dropped: ${rows.filter(isUserGroup).length}`);
 console.log(`Conference rows: ${events.length}`);
 console.log(`Merged double ups (${merges.length}):\n  ${merges.join('\n  ')}`);
 console.log(`Kept from the old list: ${kept}`);
+console.log(`Put back from data/submitted: ${submitted}`);
 console.log(`Conferences written: ${conferences.length}`);

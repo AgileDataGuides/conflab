@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findDoubleUps } from './lib/conference-list.mjs';
+import { findDoubleUps, findDoubleUpPairs } from './lib/conference-list.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const conf = (slug, name, extra = {}) => ({ slug, name, event_name: name, location: '', event_start: '2027-05-01', event_url: null, ...extra });
@@ -48,6 +48,12 @@ check('does not flag two events that only share a city name', r.length === 0, JS
 
 r = flags(conf('a', 'Kafka Summit'), conf('b', 'Spark Summit'));
 check('does not flag names that only share a common word', r.length === 0, JSON.stringify(r));
+
+// The robot that adds a submitted conference needs to know which conference matched, and how sure the match is.
+let p = findDoubleUpPairs([conf('a', 'DataConf'), conf('b', 'Kafka Summit'), conf('c', 'Data Conf')]);
+check('names both conferences of a pair, and the rule that fired', p.length === 1 && p[0].kind === 'near-name' && p[0].a.slug === 'a' && p[0].b.slug === 'c', JSON.stringify(p));
+p = findDoubleUpPairs([conf('a', 'Alpha Summit', { event_url: 'https://example.com/x' }), conf('b', 'Beta Days', { event_url: 'https://example.com/x/' }), conf('c', 'Snowflake Summit'), conf('d', 'Snowflake Summit Europe')]);
+check('marks a same-link pair and a shared-words pair with their own kinds', p.length === 2 && p[0].kind === 'link' && p[0].a.slug === 'a' && p[0].b.slug === 'b' && p[1].kind === 'words', JSON.stringify(p.map((x) => x.kind)));
 
 const list = JSON.parse(readFileSync(join(root, 'data', 'conferences.json'), 'utf8')).conferences;
 r = findDoubleUps(list);

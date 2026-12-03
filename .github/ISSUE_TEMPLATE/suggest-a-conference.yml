@@ -1,22 +1,62 @@
-name: Suggest a conference
-description: Tell us about a data conference that is missing from the list.
+name: Add a conference
+description: Add a data conference that is missing from the list. Start from the "Add a conference" button on the site so the form fills in for you.
 title: "Add conference: "
 labels: ["conference-suggestion"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Check your answers, then press the green **Create** button. A robot checks the entry, and a maintainer approves it.
+        Your GitHub name shows on the conference page as the person who added it.
+        Conflab lists conferences. It does not list meetup series or user groups.
   - type: input
     id: name
     attributes:
       label: Conference name
+      description: Leave the year out.
+      placeholder: "Big Data Conference"
     validations:
       required: true
   - type: input
-    id: url
+    id: website
     attributes:
       label: Website
+      description: The full link. It must start with https://
+      placeholder: "https://example.com"
     validations:
       required: true
-  - type: textarea
-    id: notes
+  - type: input
+    id: location
     attributes:
-      label: Anything else
-      description: Optional. City, usual month, who runs it.
+      label: City and country
+      description: For an online event, type Online.
+      placeholder: "Auckland, New Zealand"
+    validations:
+      required: true
+  - type: input
+    id: start
+    attributes:
+      label: Start date
+      description: The next event, or the latest one. Year, month, day.
+      placeholder: "2027-05-14"
+    validations:
+      required: true
+  - type: input
+    id: end
+    attributes:
+      label: End date
+      description: Optional. Leave it empty for a 1-day event.
+      placeholder: "2027-05-15"
+  - type: input
+    id: format
+    attributes:
+      label: Format
+      description: In person, Online, or In person and online.
+      placeholder: "In person"
+    validations:
+      required: true
+  - type: input
+    id: organiser
+    attributes:
+      label: Organiser
+      description: Optional. The company or group that runs it. 80 characters at most.
