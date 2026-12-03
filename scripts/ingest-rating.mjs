@@ -153,9 +153,6 @@ for (const key of FIELD_ORDER) {
   }
   answers[key] = code;
 }
-if (answers.best === answers.weakest) {
-  finish(false, 'The best part and the weakest part must be different. Pick a different answer for one of them.');
-}
 
 const rating = {
   conference: slug,
@@ -163,9 +160,9 @@ const rating = {
   year,
   role: answers.role,
   plan: answers.plan,
-  best: answers.best,
-  weakest: answers.weakest,
-  let_down: answers.let_down,
+  content: answers.content,
+  networking: answers.networking,
+  social: answers.social,
   venue: answers.venue,
   go_if: cleanLine(f[TEXT_FIELDS.go_if.label.toLowerCase()] ?? '', TEXT_FIELDS.go_if.lead, MAX_LINE),
   skip_if: cleanLine(f[TEXT_FIELDS.skip_if.label.toLowerCase()] ?? '', TEXT_FIELDS.skip_if.lead, MAX_LINE),

@@ -49,21 +49,23 @@ One person gets one rating per conference per year attended. A second rating for
 
 There are no stars and no scores from 1 to 5. Scores bunch at the top, so every conference ends near 4.2. A person picks an answer in words. Questions 1 to 6 are required. Row 7 is two optional text lines.
 
+Questions 2, 3 and 4 ask about the 3 parts of a conference, one part at a time. Each part gets its own answer, so a person can give all 3 parts the same answer.
+
 | # | Question | Answers | Stored as |
 |---|---|---|---|
 | 1 | Are you planning to attend the next one? | No, once was enough. Yes, I plan to attend. Yes, I would not miss it | `plan`: `no`, `yes`, `must` |
-| 2 | What was it best at? | Content, Networking, Social | `best`: `content`, `networking`, `social` |
-| 3 | What was the weakest part? | Content, Networking, Social | `weakest`: same codes. It must differ from `best` |
-| 4 | Did the weakest part let the event down? | No, it was still good. Yes, it let the event down | `let_down`: `no`, `yes` |
+| 2 | Content (the sessions and the talks) | A reason to go. Made no difference. A reason not to go | `content`: `go`, `same`, `avoid` |
+| 3 | Networking (the people you met and the hallway chats) | The same 3 answers | `networking`: same codes |
+| 4 | Social (the parties and the fun) | The same 3 answers | `social`: same codes |
 | 5 | I went as | Attendee, Speaker, Sponsor or exhibitor, Organiser or volunteer | `role`: `attendee`, `speaker`, `sponsor`, `organiser` |
-| 6 | Venue and location | A reason to go. Made no difference. A reason not to go | `venue`: `go`, `same`, `avoid` |
+| 6 | Venue and location | The same 3 answers as question 2 | `venue`: `go`, `same`, `avoid` |
 | 7 | Go if you... and Skip if you... | Two optional text lines, 120 characters each | `go_if`, `skip_if` |
 
 There are two forms. The **site's rating page** is where a person taps the answers. The **GitHub issue form** is the page GitHub opens next, with the answers filled in.
 
 The site's rating page also asks for the year attended, from 2019 to the current year. The site's rating page is a separate page from the conference page. It shows no result while a person rates. The conference page, which holds the button, does show the result.
 
-The site sends the answer words to the GitHub issue form. The robot accepts the answer words or the short code from the "Stored as" column. It ignores capital letters, spaces and punctuation. It rejects any other answer, a missing answer, a rating where the best part and the weakest part match, and a year before 2019 or after the current year.
+The site sends the answer words to the GitHub issue form. The robot accepts the answer words or the short code from the "Stored as" column. It ignores capital letters, spaces and punctuation. It rejects any other answer, a missing answer, and a year before 2019 or after the current year.
 
 ### How a conference page shows the result
 
@@ -76,9 +78,10 @@ A **counted rating** is the newest rating of a person for a conference, when it 
 | Organisers | A rating from an organiser or volunteer is in the list of ratings. It is left out of every count on the page and of the sort orders |
 | More than one year | A person who rates the same conference for 3 years has 3 ratings in the list. The rating for the newest year is counted. The older ratings show with the note "This person rated a later year. Shown, not counted." So one account cannot add 7 counted ratings to one conference |
 | No counted ratings | A conference with ratings from organisers only shows "No counted ratings yet." It sorts with the conferences that have no rating. The "Rated only" filter leaves it out |
-| The blunt line | The app writes it from the counts. "Go for X" needs at least half of the counted ratings to pick part X as best, and at least half to plan to attend. "Skip the X" needs at least half to pick part X as weakest, and at least half of those to say it let the event down. With no "Skip", the line ends "Nothing let it down.", but only when fewer than half said a part let the event down. With no "Go for", the line has no "Go for" sentence. When no sentence applies, the page shows no blunt line. When two parts each reach half, the line names both |
-| Fewer than 5 counted ratings | The heading is "Early ratings". The page shows the list of ratings and the venue counts. It shows no blunt line, no group counts and no charts. The list of ratings, with each rater's name, shows at every size |
-| Opinion is split | Shows with 10 or more counted ratings when 40% to 60% plan to attend. Exactly 40% and exactly 60% count as split. The page then adds two sentences side by side. One gives the number of people who plan to attend and the part most of them picked as best. The other gives the number who do not and the part most of them said let the event down |
+| The blunt line | The app writes it from the counts. "Go for X" needs at least half of the counted ratings to say part X was "A reason to go", and at least half to plan to attend. "Skip the X" needs at least half to say part X was "A reason not to go". "Made no difference" never gives a "Skip". When exactly half say "A reason to go" and the other half say "A reason not to go" for one part, the line names that part in neither sentence. With no "Skip", the line ends "Nothing let it down.", but only when fewer than half of the counted ratings gave "A reason not to go" for any of the 3 parts. When no sentence applies, the page shows no blunt line. The line names the parts as "the content", "the networking" and "the social events". "Skip" calls the content "the talks". When two parts each reach half, the line joins them with "and". Example: "Go for the content and the networking. Skip the social events." When all 3 parts reach half, the line reads "Go for the content, the networking and the social events." |
+| The 4 charts | Content, Networking, Social, and Venue and location. Each chart shows the count for each of the 3 answers |
+| Fewer than 5 counted ratings | The heading is "Early ratings. 3 so far. Too few for a verdict." with the real count. It replaces the "14 of 16 plan to attend" sentence. The page shows the list of ratings and one line of venue counts. It shows no blunt line, no group counts and no charts, so the 3 parts show only inside each rating in the list. The list of ratings, with each rater's name, shows for any number of ratings |
+| Opinion is split | Shows with 10 or more counted ratings when 40% to 60% plan to attend. Exactly 40% and exactly 60% count as split. The page then adds two sentences side by side. One gives the number of people who plan to attend and the part most of them called "A reason to go". The other gives the number who do not and the part most of them called "A reason not to go". When two parts tie, the sentence names the first in the order Content, Networking, Social. When no person in a group gave that answer for any part, the sentence says "None of them said a part was a reason to go." or "None of them said a part was a reason not to go." |
 | Sort by "Best rated" | Hidden weights: No 0, Yes 1, Would not miss it 3. Conferences with 5 or more counted ratings come first, in order of the average weight per counted rating. Conferences with 1 to 4 come next, in order of the low end of the Wilson interval (the lowest share of people who plan to attend that still fits so few answers). Conferences with no counted rating come last. So 3 of 3 always sorts below 14 of 16. The weights and the sort number are never shown |
 | Sort by "Most rated" | The number of counted ratings, biggest first |
 
