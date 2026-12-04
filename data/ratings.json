@@ -1,4 +1,77 @@
 {
- "total_ratings": 0,
- "conferences": {}
+ "total_ratings": 1,
+ "conferences": {
+  "big-data-ldn": {
+   "count": 1,
+   "older": 0,
+   "counted": 1,
+   "attending": 1,
+   "must": 0,
+   "weight": 1,
+   "roles": {
+    "attendee": 1,
+    "speaker": 0,
+    "sponsor": 0,
+    "organiser": 0
+   },
+   "attendees": {
+    "count": 1,
+    "attending": 1
+   },
+   "insiders": {
+    "count": 0,
+    "attending": 0
+   },
+   "parts": {
+    "networking": {
+     "go": 1,
+     "same": 0,
+     "avoid": 0
+    },
+    "content": {
+     "go": 0,
+     "same": 1,
+     "avoid": 0
+    },
+    "social": {
+     "go": 1,
+     "same": 0,
+     "avoid": 0
+    }
+   },
+   "avoid_any": 0,
+   "venue": {
+    "go": 1,
+    "same": 0,
+    "avoid": 0
+   },
+   "attending_go": {
+    "networking": 1,
+    "content": 0,
+    "social": 1
+   },
+   "not_attending_avoid": {
+    "networking": 0,
+    "content": 0,
+    "social": 0
+   },
+   "ratings": [
+    {
+     "conference": "big-data-ldn",
+     "user": "GreyskullAnalytics",
+     "year": 2026,
+     "role": "attendee",
+     "plan": "yes",
+     "content": "same",
+     "networking": "go",
+     "social": "go",
+     "venue": "go",
+     "go_if": "",
+     "skip_if": "",
+     "issue": 4,
+     "date": "2026-12-04T17:06:09Z"
+    }
+   ]
+  }
+ }
 }
